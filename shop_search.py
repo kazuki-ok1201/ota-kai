@@ -5,8 +5,13 @@
 """
 
 import json
+import math
 import os
+import re
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 
 import requests
 
@@ -14,8 +19,67 @@ import requests
 API_BASE = "https://webservice.recruit.co.jp/hotpepper"
 # APIを呼ぶときに待つ最長の秒数（締め切りから結果まで5秒以内が目標のため）
 TIMEOUT_SEC = 5
-# .env はこのファイルと同じフォルダ（リポジトリの直下）に置く
-ENV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+# このファイルのあるフォルダ（リポジトリの直下）
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+# .env はリポジトリの直下に置く
+ENV_PATH = os.path.join(BASE_DIR, ".env")
+
+# 店を探す範囲。3 は1000m以内（1：300m、2：500m、3：1000m、4：2000m、5：3000m）
+SEARCH_RANGE = 3
+# 店の並べ方。4 はおすすめ順
+ORDER_RECOMMENDED = 4
+# 1回で取る店の数（APIの上限は100）
+SEARCH_COUNT = 100
+
+# 検索結果を保存するフォルダ。中身はコミットしない（data/cache/.gitignore）
+CACHE_DIR = os.path.join(BASE_DIR, "data", "cache")
+# 保存した検索結果を使ってよい時間。ホットペッパーの規約で、24時間以内に取り直すため
+CACHE_HOURS = 24
+
+# 地球の半径（メートル）。距離の計算に使う
+EARTH_RADIUS_M = 6371000
+
+# 推薦するジャンルの数と、1ジャンルあたりの店の数
+GENRES_TO_SHOW = 3
+SHOPS_PER_GENRE = 3
+# おすすめ順の上位何店の中から、駅に近い店を選ぶか
+TOP_RECOMMENDED = 10
+# 段階1で「駅から近い」とする距離（メートル）
+NEAR_M = 500
+# 繰り下げを含めて、試すジャンルの数の上限（締め切りから5秒以内に収めるため）
+MAX_TRIED_GENRES = 6
+# 推薦の結果に入れる店の項目（システム設計1.7「おすすめの店」）
+SHOP_KEYS = ("name", "url", "distance_m", "budget", "photo")
+
+# 予算の区切りの上の端（円）。予算マスタAPI（12/7に取得）の名前から書いた。
+# 「30001円～」は上の端がないので、どの上限でも候補にしない。
+# 予算マスタと合っているかは、python shop_search.py master で確かめられる
+BUDGET_UPPER_YEN = {
+    "B009": 500,  # ～500円
+    "B010": 1000,  # 501～1000円
+    "B011": 1500,  # 1001～1500円
+    "B001": 2000,  # 1501～2000円
+    "B002": 3000,  # 2001～3000円
+    "B003": 4000,  # 3001～4000円
+    "B008": 5000,  # 4001～5000円
+    "B015": 6000,  # 5001～6000円
+    "B016": 7000,  # 6001～7000円
+    "B017": 8000,  # 7001～8000円
+    "B018": 9000,  # 8001～9000円
+    "B019": 10000,  # 9001～10000円
+    "B020": 12000,  # 10001～12000円
+    "B021": 15000,  # 12001～15000円
+    "B012": 20000,  # 15001～20000円
+    "B013": 30000,  # 20001～30000円
+    "B014": None,  # 30001円～
+}
+
+# 結果画面に出す注意書き（A が画面の note に渡す）
+NOTES = [
+    "ホットペッパーのおすすめ上位10店のうち、駅から近い3店を表示しています",
+    "そのジャンルの店が少ないときは、そのジャンルも扱う店（居酒屋など）も出しています",
+    "アレルギーや苦手な食材は、お店に確認してください",
+]
 
 
 class HotpepperError(Exception):
@@ -85,30 +149,427 @@ def fetch_budgets():
 
 
 def budget_codes(max_budget):
-    """全員の予算の上限の最小値を、ホットペッパーの予算コードに変える。"""
-    raise NotImplementedError
+    """全員の予算の上限の最小値から、候補にする店の予算コードを安い順に返す。
+
+    予算の区切りの上の端が、上限以下の予算コードをすべて返す。
+    例：3000円なら「～500円」から「2001～3000円」までの5つ。
+    APIでは予算コードを2つまでしか指定できないので、取れた店をこのコードで絞る。
+    """
+    if isinstance(max_budget, bool) or not isinstance(max_budget, int):
+        raise ValueError(f"予算の上限は円の整数で渡してください（{max_budget!r}）")
+    return [code for code, upper in BUDGET_UPPER_YEN.items()
+            if upper is not None and upper <= max_budget]
 
 
-def search(genre, lat, lng, codes, search_range):
-    """店を検索し、おすすめ順の上位10店を返す。"""
-    raise NotImplementedError
+def _distance_m(lat1, lng1, lat2, lng2):
+    """2点の緯度経度から、直線距離をメートル（整数）で返す。ハバーサインの公式を使う。"""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lambda = math.radians(lng2 - lng1)
+    a = math.sin(d_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
+    return round(2 * EARTH_RADIUS_M * math.asin(math.sqrt(a)))
+
+
+def _to_shop(raw):
+    """APIが返した店の情報から、推薦に使う項目だけを取り出す。
+
+    サブのジャンルがない店は、APIの返事に sub_genre がないので None にする。
+    id・名前・緯度経度・ジャンルのない店は KeyError などを出す（呼ぶ側で外す）。
+    """
+    sub_genre = raw.get("sub_genre") or {}
+    budget = raw.get("budget") or {}
+    return {
+        "id": raw["id"],
+        "name": raw["name"],
+        "url": raw.get("urls", {}).get("pc", ""),
+        "photo": raw.get("photo", {}).get("pc", {}).get("l", ""),
+        "lat": float(raw["lat"]),
+        "lng": float(raw["lng"]),
+        "genre": raw["genre"]["code"],
+        "sub_genre": sub_genre.get("code") or None,
+        "budget_code": budget.get("code", ""),
+        "budget": budget.get("name", ""),
+    }
+
+
+def _cache_path(station, genre):
+    """検索結果の保存先。駅名とジャンルコードごとに1つのファイルにする。
+
+    ファイル名に使えない文字（/ や : など）は _ に置きかえる。
+    """
+    name = re.sub(r'[\\/:*?"<>|]', "_", f"{station}_{genre}")
+    return os.path.join(CACHE_DIR, f"{name}.json")
+
+
+def _save_cache(station, genre, shops):
+    """検索結果を、取った時刻と一緒に保存する。保存できなくても、検索は続ける。"""
+    data = {
+        "station": station,
+        "genre": genre,
+        "fetched_at": datetime.now().isoformat(timespec="seconds"),
+        "shops": shops,
+    }
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        with open(_cache_path(station, genre), "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+    except OSError as e:
+        print(f"検索結果を保存できませんでした（{type(e).__name__}）", file=sys.stderr)
+
+
+def _load_cache(station, genre):
+    """24時間以内に保存した検索結果を、(店のリスト, 取った時刻) で返す。なければ None。"""
+    try:
+        with open(_cache_path(station, genre), encoding="utf-8") as f:
+            data = json.load(f)
+        fetched_at = datetime.fromisoformat(data["fetched_at"])
+        shops = data["shops"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if datetime.now() - fetched_at > timedelta(hours=CACHE_HOURS):
+        return None
+    return shops, fetched_at
+
+
+def search(genre, meeting):
+    """集合駅から1000m以内の、そのジャンルの店を、おすすめ順に返す（最大100店）。
+
+    入力：ジャンルコード（"G008" など）、集合駅（システム設計1.7の形。station・lat・lng を使う）
+    出力：店のリスト。1店は次の項目を持つ
+      id・name・url・photo、lat・lng、distance_m（集合駅からの直線距離、メートル）、
+      genre（メインのジャンル）・sub_genre（サブのジャンル。なければ None）、
+      budget_code・budget（"2001～3000円" のような予算の区切り）
+    APIのジャンルの指定はサブのジャンルにも当たるので、メインのジャンルが違う店も入る。
+    500m以内かどうかは、使う側が distance_m で分ける（APIを呼ぶのを1回にするため）。
+
+    取れた結果は data/cache/ に保存する。APIを使えないとき（キーがない、エラー、
+    つながらない）は、24時間以内に保存した結果を使う。それもなければ HotpepperError を出す。
+    """
+    # ジャンル名などが渡されたら、すぐ気づけるように止める（ファイル名にも使うため）
+    if not isinstance(genre, str) or not re.fullmatch(r"G\d{3}", genre):
+        raise ValueError(f"ジャンルはジャンルコード（G と数字3桁）で渡してください（{genre!r}）")
+    station, lat, lng = meeting["station"], meeting["lat"], meeting["lng"]
+
+    try:
+        results = _call_api("gourmet", {
+            "lat": lat,
+            "lng": lng,
+            "range": SEARCH_RANGE,
+            "genre": genre,
+            "order": ORDER_RECOMMENDED,
+            "count": SEARCH_COUNT,
+        })
+        shops = []
+        for raw in results.get("shop", []):
+            try:
+                shops.append(_to_shop(raw))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue  # 緯度経度などがない店は、距離を計算できないので外す
+        _save_cache(station, genre, shops)
+    except HotpepperError as e:
+        cached = _load_cache(station, genre)
+        if cached is None:
+            raise HotpepperError(f"{e}（24時間以内に保存した検索結果もありません）") from None
+        shops, fetched_at = cached
+        print(f"{e}。{station}・{genre} は {fetched_at:%m/%d %H:%M} に保存した検索結果を使います",
+              file=sys.stderr)
+
+    for shop in shops:
+        shop["distance_m"] = _distance_m(lat, lng, shop["lat"], shop["lng"])
+    return shops
+
+
+def _pick_shops(shops, genre, codes, used_ids):
+    """1ジャンル分の店から、推薦する3店を選ぶ。
+
+    入力：search の出力（おすすめ順）、ジャンルコード、候補にする予算コード、
+          上の順位のジャンルで選んだ店の id
+    出力：(選んだ3店（駅に近い順）, 段階の番号)。3店に満たなければ (None, None)
+    予算に合わない店と、上の順位のジャンルで選んだ店を外したあと、条件を次の段階の
+    順に広げ、合う店が3店以上になった段階で、おすすめ順の上位10店から駅に近い3店を選ぶ。
+      段階1：メインのジャンル・500m以内
+      段階2：メインのジャンル・1000m以内（search の結果はすべて1000m以内）
+      段階3：メインかサブのジャンル・1000m以内
+    """
+    candidates = [s for s in shops if s["budget_code"] in codes and s["id"] not in used_ids]
+    steps = [
+        lambda s: s["genre"] == genre and s["distance_m"] <= NEAR_M,
+        lambda s: s["genre"] == genre,
+        lambda s: genre in (s["genre"], s["sub_genre"]),
+    ]
+    for step, matches in enumerate(steps, start=1):
+        matched = [s for s in candidates if matches(s)]
+        if len(matched) >= SHOPS_PER_GENRE:
+            # sorted は、距離が同じ店どうしの順番（おすすめ順）を変えない
+            nearest = sorted(matched[:TOP_RECOMMENDED], key=lambda s: s["distance_m"])
+            return nearest[:SHOPS_PER_GENRE], step
+    return None, None
+
+
+def _search_or_error(genre, meeting):
+    """search と同じ。ただし HotpepperError は出さずに返す（同時に検索するときに使う）。"""
+    try:
+        return search(genre, meeting)
+    except HotpepperError as e:
+        return e
+
+
+def _search_many(genres, meeting):
+    """いくつかのジャンルを同時に検索し、ジャンルの順に結果を返す。
+
+    検索できなかったジャンルは、店のリストの代わりに HotpepperError が入る。
+    """
+    with ThreadPoolExecutor(max_workers=len(genres)) as pool:
+        return list(pool.map(lambda genre: _search_or_error(genre, meeting), genres))
 
 
 def recommend(ranking, votes, meeting, max_budget):
-    """上位3ジャンルごとに3店と推薦理由を返す。"""
-    raise NotImplementedError
+    """ジャンルの順位の上から、ジャンルごとに3店を選んで返す（最大3ジャンル）。
+
+    入力：ジャンルの順位と票の内訳（aggregate.rank_genres の出力）、
+          集合駅（システム設計1.7の形）、全員の予算の上限の最小値（円）
+    出力：システム設計1.7「おすすめの店」の形のリスト。ジャンルの順位の順に並べる
+      [{"genre": "G008", "votes": {"2": 2, ...},
+        "shops": [{"name", "url", "distance_m", "budget", "photo"}, ...]}, ...]
+      店は駅に近い順。推薦理由は votes・distance_m・budget から画面で文にできる。
+    上位3ジャンルを同時に検索し、3店そろわないジャンルがあれば、次の3ジャンルを
+    同時に検索して繰り下げる。試すのは6ジャンルまでで、それでもそろわなければ、
+    見つかったジャンルだけを返す（0〜2個）。
+    選ぶ途中で、検索できなかったジャンルに当たったら HotpepperError を出す
+    （上の順位のジャンルが、知らないうちに抜けるのを防ぐため）。
+    """
+    codes = set(budget_codes(max_budget))
+    tried = ranking[:MAX_TRIED_GENRES]
+    result = []
+    used_ids = set()
+    for start in range(0, len(tried), GENRES_TO_SHOW):
+        batch = tried[start:start + GENRES_TO_SHOW]
+        for genre, shops in zip(batch, _search_many(batch, meeting)):
+            if isinstance(shops, HotpepperError):
+                raise shops
+            picked, _ = _pick_shops(shops, genre, codes, used_ids)
+            if picked is None:
+                continue  # 3店そろわないジャンルは出さずに、次の順位へ
+            used_ids.update(s["id"] for s in picked)
+            result.append({
+                "genre": genre,
+                "votes": votes.get(genre, {}),
+                "shops": [{key: s[key] for key in SHOP_KEYS} for s in picked],
+            })
+            if len(result) == GENRES_TO_SHOW:
+                return result
+    return result
 
 
 if __name__ == "__main__":
-    # 単体での確かめ方：python shop_search.py
-    # ジャンルと予算の一覧を表示する（ジャンルの一覧はCに渡す）
+    # 単体での確かめ方
+    #   python shop_search.py         APIを使わない確かめのあと、新宿駅で検索と推薦を実際に試す
+    #   python shop_search.py master  ジャンルと予算の一覧を表示し、予算の区切りの表と合うかを確かめる
+    if sys.argv[1:] == ["master"]:
+        try:
+            genres = fetch_genres()
+            budgets = fetch_budgets()
+        except HotpepperError as e:
+            print(e)
+            sys.exit(1)
+        print(f"ジャンル（{len(genres)}件）")
+        print(json.dumps(genres, ensure_ascii=False, indent=2))
+        print(f"予算（{len(budgets)}件）")
+        print(json.dumps(budgets, ensure_ascii=False, indent=2))
+        # 予算の区切りの表（BUDGET_UPPER_YEN）が、予算マスタと合っているかを確かめる
+        for b in budgets:
+            m = re.fullmatch(r"(?:\d+)?[～〜](\d+)円", b["name"])
+            assert BUDGET_UPPER_YEN.get(b["code"], "表にない") == (int(m.group(1)) if m else None), b
+        assert len(budgets) == len(BUDGET_UPPER_YEN)
+        print("予算の区切りの表は、予算マスタと合っています")
+        sys.exit(0)
+
+    # ===== APIを使わない確かめ =====
+    # 距離の計算：緯度が1度違うと約111km。東京駅から新宿駅までは直線で約6.1km
+    assert _distance_m(35.0, 139.0, 36.0, 139.0) == 111195
+    tokyo_shinjuku = _distance_m(35.6812, 139.7671, 35.6896, 139.7006)
+    assert 6000 < tokyo_shinjuku < 6200, tokyo_shinjuku
+    print(f"東京駅から新宿駅まで：{tokyo_shinjuku}m")
+
+    # 予算コード：区切りの上の端が上限以下のものを、すべて安い順に返す
+    assert budget_codes(3000) == ["B009", "B010", "B011", "B001", "B002"]
+    assert budget_codes(2500) == ["B009", "B010", "B011", "B001"]
+    assert "B014" not in budget_codes(1000000)  # 「30001円～」は上の端がない
     try:
-        genres = fetch_genres()
-        budgets = fetch_budgets()
+        budget_codes("3000")
+    except ValueError as e:
+        print(f"予算の上限が整数でなければ止まる：{e}")
+    else:
+        raise AssertionError("文字の予算でエラーにならなかった")
+
+    # ジャンル名など、ジャンルコードでないものは止まる
+    meeting = {"station": "新宿", "lat": 35.6896, "lng": 139.7006}  # システム設計1.7の例
+    try:
+        search("焼肉", meeting)
+    except ValueError as e:
+        print(f"ジャンルコードでないものは止まる：{e}")
+    else:
+        raise AssertionError("ジャンル名でエラーにならなかった")
+
+    # 店を選ぶ段階を、作った店で確かめる（リストの並びは、おすすめ順のつもり）
+    def _shop(name, genre, distance_m, sub_genre=None, budget_code="B002"):
+        return {"id": name, "name": name, "url": f"https://example.com/{name}", "photo": "",
+                "lat": 0.0, "lng": 0.0, "genre": genre, "sub_genre": sub_genre,
+                "budget_code": budget_code, "budget": "", "distance_m": distance_m}
+
+    def _names(shops):
+        return [s["name"] for s in shops]
+
+    codes = set(budget_codes(3000))
+    # 段階1：メインのジャンルで500m以内が3店以上あれば、その中から駅に近い3店
+    shops = [_shop("A", "G008", 400), _shop("B", "G008", 100), _shop("C", "G001", 50, "G008"),
+             _shop("D", "G008", 300), _shop("E", "G008", 800)]
+    picked, step = _pick_shops(shops, "G008", codes, set())
+    assert step == 1 and _names(picked) == ["B", "D", "A"], (step, _names(picked))
+    # 段階2：500m以内が2店しかなければ、1000m以内に広げる
+    shops = [_shop("A", "G008", 400), _shop("B", "G008", 900), _shop("C", "G008", 100),
+             _shop("D", "G001", 50, "G008")]
+    picked, step = _pick_shops(shops, "G008", codes, set())
+    assert step == 2 and _names(picked) == ["C", "A", "B"], (step, _names(picked))
+    # 段階3：メインのジャンルが2店しかなければ、サブのジャンルの店も入れる
+    shops = [_shop("A", "G008", 400), _shop("B", "G001", 300, "G008"), _shop("C", "G008", 900)]
+    picked, step = _pick_shops(shops, "G008", codes, set())
+    assert step == 3 and _names(picked) == ["B", "A", "C"], (step, _names(picked))
+    # 予算に合わない店（3001～4000円）と、上の順位のジャンルで選んだ店は外す
+    shops = [_shop("A", "G008", 100, budget_code="B003"), _shop("B", "G008", 200),
+             _shop("C", "G008", 300), _shop("D", "G008", 400)]
+    assert _pick_shops(shops, "G008", codes, {"B"}) == (None, None)
+    # おすすめ順の上位10店の中から選ぶ（11番目の店は、駅に近くても選ばない）
+    shops = [_shop(f"店{i}", "G008", 500 - i * 10) for i in range(1, 11)] + [_shop("店11", "G008", 10)]
+    picked, step = _pick_shops(shops, "G008", codes, set())
+    assert _names(picked) == ["店10", "店9", "店8"], _names(picked)
+    print("店を選ぶ段階（500m → 1000m → サブのジャンル）、予算、上位10店の確かめが通りました")
+
+    # 推薦の流れを、search の代わりに作った店を返す関数で確かめる
+    fake_ranking = ["G007", "G008", "G017", "G001", "G004", "G013", "G014"]
+    fake_shops = {
+        "G007": [_shop("中1", "G007", 100), _shop("中2", "G007", 200), _shop("中3", "G007", 300)],
+        # 焼肉は2店しかないので出さない
+        "G008": [_shop("焼1", "G008", 100), _shop("焼2", "G008", 200)],
+        # 韓国料理は、中1（中華で選んだ店）を外すと2店になるので出さない
+        "G017": [_shop("中1", "G007", 50, "G017"), _shop("韓1", "G017", 100), _shop("韓2", "G017", 200)],
+        "G001": [_shop("居1", "G001", 100), _shop("居2", "G001", 200), _shop("居3", "G001", 300)],
+        "G004": [_shop("和1", "G004", 100), _shop("和2", "G004", 200), _shop("和3", "G004", 300)],
+        "G014": [_shop("カ1", "G014", 100), _shop("カ2", "G014", 200), _shop("カ3", "G014", 300)],
+    }
+    fake_errors = set()
+    called = []
+
+    def _fake_search(genre, meeting):
+        called.append(genre)
+        if genre in fake_errors:
+            raise HotpepperError("確かめのためのエラー")
+        return [dict(s) for s in fake_shops.get(genre, [])]
+
+    real_search = search
+    search = _fake_search
+    fake_votes = {code: {"0": 4} for code in fake_ranking}
+    fake_votes["G007"] = {"2": 3, "-2": 1}
+
+    # 焼肉と韓国料理を飛ばして、居酒屋と和食に繰り下げる。7番目のジャンルは検索しない。
+    # 6番目（G013）のエラーは、3ジャンルそろったあとなので関係ない
+    fake_errors = {"G013"}
+    result = recommend(fake_ranking, fake_votes, meeting, 3000)
+    assert [e["genre"] for e in result] == ["G007", "G001", "G004"], result
+    assert _names(result[0]["shops"]) == ["中1", "中2", "中3"]
+    assert result[0]["votes"] == {"2": 3, "-2": 1}
+    assert sorted(called) == sorted(fake_ranking[:MAX_TRIED_GENRES]), called
+    assert all(set(e) == {"genre", "votes", "shops"} for e in result)
+    assert all(set(s) == set(SHOP_KEYS) for e in result for s in e["shops"])
+
+    # 3店そろうジャンルがなければ、6ジャンルまで試して、空のリストを返す
+    called.clear()
+    fake_errors = set()
+    full_shops, fake_shops = fake_shops, {}
+    assert recommend(fake_ranking, fake_votes, meeting, 3000) == []
+    assert len(called) == MAX_TRIED_GENRES
+    fake_shops = full_shops
+
+    # 選ぶ途中で、検索できなかったジャンルに当たったら止まる
+    fake_errors = {"G017"}
+    try:
+        recommend(fake_ranking, fake_votes, meeting, 3000)
+    except HotpepperError as e:
+        print(f"選ぶ途中で検索できないジャンルがあれば止まる：{e}")
+    else:
+        raise AssertionError("検索できないジャンルがあったのにエラーにならなかった")
+    search = real_search
+    print("推薦の流れ（繰り下げ、同じ店を2回出さない、6ジャンルまで、エラー）の確かめが通りました")
+
+    # ===== 実際のAPIで確かめる =====
+    # 新宿駅で焼肉（G008）を検索する
+    start = time.perf_counter()
+    try:
+        shops = search("G008", meeting)
     except HotpepperError as e:
         print(e)
         sys.exit(1)
-    print(f"ジャンル（{len(genres)}件）")
-    print(json.dumps(genres, ensure_ascii=False, indent=2))
-    print(f"予算（{len(budgets)}件）")
-    print(json.dumps(budgets, ensure_ascii=False, indent=2))
+    seconds = time.perf_counter() - start
+    print(f"新宿・焼肉（G008）：1000m以内のおすすめ順で{len(shops)}店（{seconds:.1f}秒）")
+    for shop in shops[:5]:
+        print(f"  {shop['name']}：メイン {shop['genre']}・サブ {shop['sub_genre'] or 'なし'}・"
+              f"{shop['distance_m']}m・{shop['budget'] or '予算の区切りなし'}")
+    near = sum(1 for shop in shops if shop["distance_m"] <= NEAR_M)
+    print(f"  500m以内：{near}店、いちばん遠い店：{max(s['distance_m'] for s in shops)}m")
+    assert shops, "店が1つも取れなかった"
+    # APIのジャンルの指定は、メインかサブのジャンルに当たる
+    assert all("G008" in (s["genre"], s["sub_genre"]) for s in shops)
+    # APIの距離の計算と少しずれることがあるので、少し余裕をみる
+    assert all(s["distance_m"] <= 1050 for s in shops)
+    assert os.path.exists(_cache_path("新宿", "G008"))
+    print(f"保存しました：{os.path.relpath(_cache_path('新宿', 'G008'), BASE_DIR)}")
+
+    # 新宿駅・予算の上限3000円で推薦する（順位と票は、aggregate.py の例の結果）
+    ranking = ["G007", "G008", "G017", "G001", "G004"]
+    votes = {"G007": {"2": 3, "-2": 1}, "G008": {"2": 2, "1": 1, "0": 1}, "G017": {"1": 4},
+             "G001": {"0": 4}, "G004": {"0": 4}}
+    start = time.perf_counter()
+    try:
+        result = recommend(ranking, votes, meeting, 3000)
+    except HotpepperError as e:
+        print(e)
+        sys.exit(1)
+    seconds = time.perf_counter() - start
+    print(f"新宿駅・予算の上限3000円の推薦：{len(result)}ジャンル（{seconds:.1f}秒）")
+    for entry in result:
+        print(f"  {entry['genre']}　票 {json.dumps(entry['votes'])}")
+        for s in entry["shops"]:
+            print(f"    {s['name']}：{s['distance_m']}m・{s['budget']}")
+    assert len(result) == GENRES_TO_SHOW
+    assert all(len(e["shops"]) == SHOPS_PER_GENRE for e in result)
+    urls = [s["url"] for e in result for s in e["shops"]]
+    assert len(set(urls)) == len(urls), "同じ店が2回出ている"
+    for e in result:
+        distances = [s["distance_m"] for s in e["shops"]]
+        assert distances == sorted(distances), "駅に近い順になっていない"
+        for s in e["shops"]:
+            upper = re.search(r"(\d+)円$", s["budget"])
+            assert upper and int(upper.group(1)) <= 3000, s["budget"]
+
+    # APIを使えない状態をまねて、保存した検索結果が使われるかを確かめる
+    def _api_stopped(path, params=None):
+        raise HotpepperError("確かめのためにAPIを止めています")
+
+    _call_api = _api_stopped
+    cached = search("G008", meeting)
+    assert [s["id"] for s in cached] == [s["id"] for s in shops]
+    assert [s["distance_m"] for s in cached] == [s["distance_m"] for s in shops]
+    print(f"APIを使えないときは、保存した検索結果（{len(cached)}店）を使いました")
+    # 推薦も、保存した検索結果で同じものが出る（デモでネットが切れたとき）
+    assert recommend(ranking, votes, meeting, 3000) == result
+    print("APIを使えないときも、保存した検索結果で同じ推薦が出ました")
+
+    # 保存した検索結果もない駅では、HotpepperError で止まる
+    try:
+        search("G008", {"station": "保存なし", "lat": 35.6896, "lng": 139.7006})
+    except HotpepperError as e:
+        print(f"保存した結果もないときは止まる：{e}")
+    else:
+        raise AssertionError("保存した結果がないのにエラーにならなかった")
+
+    print("すべての確かめが通りました")
