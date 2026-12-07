@@ -1,0 +1,7 @@
+# 使うPythonのライブラリ。授業のノートブックで使っているものに合わせて、名前とバージョンを確かめる
+Flask
+requests
+numpy
+wikipedia2vec
+# PostgreSQLにつなぐライブラリ（14_web_application のノートブックに合わせて書く）
+# MeCabをPythonから使うライブラリ（15_morphological_analysis のノートブックに合わせて書く）
