@@ -1,0 +1,11 @@
+# APIキーやトークン
+.env
+
+# 単語ベクトルのモデル（大きいため）
+models/
+
+# 自動で作られるファイル
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
