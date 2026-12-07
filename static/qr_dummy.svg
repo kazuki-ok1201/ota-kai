@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180">
+  <!-- QRコードのダミー画像。作り方は最後に決める -->
+  <rect width="180" height="180" fill="#fff" stroke="#adb5bd" stroke-width="2" stroke-dasharray="8 6"/>
+  <rect x="16" y="16" width="40" height="40" fill="none" stroke="#495057" stroke-width="8"/>
+  <rect x="124" y="16" width="40" height="40" fill="none" stroke="#495057" stroke-width="8"/>
+  <rect x="16" y="124" width="40" height="40" fill="none" stroke="#495057" stroke-width="8"/>
+  <text x="90" y="96" font-size="20" text-anchor="middle" fill="#495057" font-family="sans-serif">QR（仮）</text>
+</svg>

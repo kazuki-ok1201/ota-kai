@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}チャット｜まんなかメシ{% endblock %}
+{% block content %}
+<div class="chat-log">
+  {% for m in messages %}
+  <div class="bubble-row {{ 'from-user' if m.from == 'user' else 'from-bot' }}">
+    <p class="bubble">{{ m.text }}</p>
+  </div>
+  {% endfor %}
+</div>
+
+<form method="post" class="chat-input">
+  {% if buttons %}
+  <div class="choice-row">
+    {% for b in buttons %}
+    <button type="submit" name="button" value="{{ b }}" class="btn btn-choice">{{ b }}</button>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="text-row">
+    <input type="text" name="text" class="input"
+           placeholder="{{ placeholder or '例：焼肉が食べたい' }}" autofocus autocomplete="off">
+    <button type="submit" class="btn btn-primary btn-send">送信</button>
+  </div>
+</form>
+{% endblock %}

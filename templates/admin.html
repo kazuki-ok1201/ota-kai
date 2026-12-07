@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}幹事画面｜まんなかメシ{% endblock %}
+{% block content %}
+<h1>{{ group_name }}</h1>
+
+<section class="card center">
+  <h2>回答用リンク</h2>
+  <p>このリンクかQRコードをメンバーに共有してください。</p>
+  {# QRコードは仮のダミー画像。作り方は最後に決める #}
+  <img src="{{ url_for('static', filename='qr_dummy.svg') }}" alt="回答用リンクのQRコード（仮）" class="qr">
+  <p class="link-box"><a href="{{ answer_url }}">{{ answer_url }}</a></p>
+</section>
+
+<section class="card">
+  <h2>回答状況（{{ members | selectattr("done") | list | length }} / {{ members | length }}人）</h2>
+  {% if members %}
+  <ul class="member-list">
+    {% for m in members %}
+    <li>
+      <span>{{ m.name }}</span>
+      {% if m.done %}<span class="status done">回答済み</span>{% else %}<span class="status">回答中</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">まだ誰も回答していません。</p>
+  {% endif %}
+</section>
+
+<form action="{{ request.path.rstrip('/') }}/close" method="post">
+  {% if can_close %}
+  <button type="submit" class="btn btn-primary" onclick="return confirm('締め切って結果を出しますか？')">締め切って結果を出す</button>
+  {% else %}
+  <button type="submit" class="btn btn-primary" disabled>締め切って結果を出す</button>
+  <p class="field-hint">回答した人が1人以上になると締め切れます。</p>
+  {% endif %}
+</form>
+{% endblock %}

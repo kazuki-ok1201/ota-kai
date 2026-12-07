@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}確認｜まんなかメシ{% endblock %}
+{% block content %}
+<h1>好みの確認</h1>
+<p class="lead">チャットの回答から、ジャンルごとの好みをまとめました。違っていたらタップで直してください。</p>
+<p class="legend"><span class="badge">推定</span> は、答えていないジャンルをアプリが推定した評価です。</p>
+
+{% set levels = [(2, "食べたい"), (1, "やや食べたい"), (0, "普通"), (-1, "やや避けたい"), (-2, "避けたい")] %}
+
+<form method="post">
+  {% for g in genres %}
+  <fieldset class="card rating">
+    <legend class="rating-title">
+      {{ g.name }}
+      {% if g.estimated %}<span class="badge">推定</span>{% endif %}
+    </legend>
+    <div class="rating-row">
+      {% for value, label in levels %}
+      <label class="rating-choice level{{ value }}">
+        <input type="radio" name="rating_{{ g.code }}" value="{{ value }}"
+               {% if g.rating == value %}checked{% endif %}>
+        <span>{{ label }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% endfor %}
+  <button type="submit" class="btn btn-primary">この内容で送信</button>
+</form>
+{% endblock %}
