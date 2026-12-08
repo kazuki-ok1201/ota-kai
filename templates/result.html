@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}結果｜まんなかメシ{% endblock %}
+{% block content %}
+<section class="card center">
+  <p class="muted">集合駅</p>
+  <h1 class="station">{{ station }}</h1>
+  <ul class="time-list">
+    {% for t in times %}
+    <li><span>{{ t.name }}</span><span>{{ t.minutes }}分</span></li>
+    {% endfor %}
+  </ul>
+</section>
+
+{% set level_names = {"2": "食べたい", "1": "やや食べたい", "0": "普通", "-1": "やや避けたい", "-2": "避けたい"} %}
+
+{% for g in genres %}
+<section class="genre">
+  <h2><span class="rank">{{ loop.index }}位</span>{{ g.name }}</h2>
+  <p class="votes">
+    {% for key in ["2", "1", "0", "-1", "-2"] %}
+      {# 票のキーは、データベースから読むと "2"（文字）、計算直後だと 2（数）になりうるので両方を見る #}
+      {% set n = (g.votes or {}).get(key) or (g.votes or {}).get(key | int) %}
+      {% if n %}<span>{{ level_names[key] }} {{ n }}人</span>{% endif %}
+    {% endfor %}
+  </p>
+  {% if g.reason %}<p class="reason">{{ g.reason }}</p>{% endif %}
+
+  {% for s in g.shops %}
+  <a href="{{ s.url }}" target="_blank" rel="noopener" class="shop card">
+    {# ネットが切れていて写真が読み込めないときは、写真の枠ごと消す #}
+    {% if s.photo %}<img src="{{ s.photo }}" alt="{{ s.name }}の写真" class="shop-photo" onerror="this.remove()">{% endif %}
+    <div class="shop-body">
+      <p class="shop-name">{{ s.name }}</p>
+      <p class="muted">駅から{{ s.distance_m | float | round | int }}m・{{ s.budget }}</p>
+      {% if s.reason %}<p class="reason">{{ s.reason }}</p>{% endif %}
+    </div>
+  </a>
+  {% else %}
+  <p class="card muted">条件に合うお店が見つかりませんでした。</p>
+  {% endfor %}
+</section>
+{% else %}
+<p class="card muted">条件に合うお店が見つかりませんでした。</p>
+{% endfor %}
+
+{% if note %}
+<section class="note">
+  {% if note is string %}
+  <p>{{ note }}</p>
+  {% else %}
+  {% for n in note %}<p>{{ n }}</p>{% endfor %}
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

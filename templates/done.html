@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}回答完了｜まんなかメシ{% endblock %}
+{% block content %}
+<div class="card center">
+  <h1>回答ありがとうございました</h1>
+  <p>幹事が締め切ると結果が出ます。</p>
+  {% if is_organizer %}
+  <a href="{{ admin_url }}" class="btn btn-primary">幹事画面へ</a>
+  {% endif %}
+</div>
+{% endblock %}
