@@ -48,8 +48,10 @@ TOP_RECOMMENDED = 10
 NEAR_M = 500
 # 繰り下げを含めて、試すジャンルの数の上限（締め切りから5秒以内に収めるため）
 MAX_TRIED_GENRES = 6
-# 推薦の結果に入れる店の項目（システム設計1.7「おすすめの店」）
+# 推薦の結果に入れる店の項目（システム設計1.7「おすすめの店」）。このほかに推薦理由の reason を付ける
 SHOP_KEYS = ("name", "url", "distance_m", "budget", "photo")
+# 評価の5段階の名前（システム設計1.7「評価の5段階」）。ジャンルの推薦理由は、この順に並べる
+GRADE_NAMES = {"2": "食べたい", "1": "やや食べたい", "0": "普通", "-1": "やや避けたい", "-2": "避けたい"}
 
 # 予算の区切りの上の端（円）。予算マスタAPI（12/7に取得）の名前から書いた。
 # 「30001円～」は上の端がないので、どの上限でも候補にしない。
@@ -323,15 +325,33 @@ def _search_many(genres, meeting):
         return list(pool.map(lambda genre: _search_or_error(genre, meeting), genres))
 
 
+def _genre_reason(votes):
+    """ジャンルの推薦理由の文を作る。例：「食べたい2人・やや食べたい1人・普通1人」
+
+    票の内訳（{"2": 2, "1": 1, "0": 1} の形）を、5段階の名前で「食べたい」から順に並べる。
+    0人の段階は書かない。ジャンル名は画面の見出しに出るので入れない。
+    """
+    return "・".join(f"{name}{votes[grade]}人" for grade, name in GRADE_NAMES.items() if votes.get(grade))
+
+
+def _shop_reason(shop):
+    """店の推薦理由の文を作る。例：「駅から160m・平均予算2001～3000円」
+
+    距離は道のりではなく直線なので、徒歩の分数にはしない。
+    予算の区切りは、画面に合わせて「平均予算」と呼ぶ（12/8に決めた）。
+    """
+    return f"駅から{shop['distance_m']}m・平均予算{shop['budget']}"
+
+
 def recommend(ranking, votes, meeting, max_budget):
     """ジャンルの順位の上から、ジャンルごとに3店を選んで返す（最大3ジャンル）。
 
     入力：ジャンルの順位と票の内訳（aggregate.rank_genres の出力）、
           集合駅（システム設計1.7の形）、全員の予算の上限の最小値（円）
     出力：システム設計1.7「おすすめの店」の形のリスト。ジャンルの順位の順に並べる
-      [{"genre": "G008", "votes": {"2": 2, ...},
-        "shops": [{"name", "url", "distance_m", "budget", "photo"}, ...]}, ...]
-      店は駅に近い順。推薦理由は votes・distance_m・budget から画面で文にできる。
+      [{"genre": "G008", "votes": {"2": 2, ...}, "reason": "食べたい2人・…",
+        "shops": [{"name", "url", "distance_m", "budget", "photo", "reason"}, ...]}, ...]
+      店は駅に近い順。reason は推薦理由の文（ジャンルは票の内訳、店は駅からの距離と平均予算）。
     上位3ジャンルを同時に検索し、3店そろわないジャンルがあれば、次の3ジャンルを
     同時に検索して繰り下げる。試すのは6ジャンルまでで、それでもそろわなければ、
     見つかったジャンルだけを返す（0〜2個）。
@@ -351,10 +371,13 @@ def recommend(ranking, votes, meeting, max_budget):
             if picked is None:
                 continue  # 3店そろわないジャンルは出さずに、次の順位へ
             used_ids.update(s["id"] for s in picked)
+            genre_votes = votes.get(genre, {})
             result.append({
                 "genre": genre,
-                "votes": votes.get(genre, {}),
-                "shops": [{key: s[key] for key in SHOP_KEYS} for s in picked],
+                "votes": genre_votes,
+                "reason": _genre_reason(genre_votes),
+                "shops": [{**{key: s[key] for key in SHOP_KEYS}, "reason": _shop_reason(s)}
+                          for s in picked],
             })
             if len(result) == GENRES_TO_SHOW:
                 return result
@@ -413,9 +436,10 @@ if __name__ == "__main__":
 
     # 店を選ぶ段階を、作った店で確かめる（リストの並びは、おすすめ順のつもり）
     def _shop(name, genre, distance_m, sub_genre=None, budget_code="B002"):
+        budget = {"B002": "2001～3000円", "B003": "3001～4000円"}[budget_code]
         return {"id": name, "name": name, "url": f"https://example.com/{name}", "photo": "",
                 "lat": 0.0, "lng": 0.0, "genre": genre, "sub_genre": sub_genre,
-                "budget_code": budget_code, "budget": "", "distance_m": distance_m}
+                "budget_code": budget_code, "budget": budget, "distance_m": distance_m}
 
     def _names(shops):
         return [s["name"] for s in shops]
@@ -444,6 +468,13 @@ if __name__ == "__main__":
     picked, step = _pick_shops(shops, "G008", codes, set())
     assert _names(picked) == ["店10", "店9", "店8"], _names(picked)
     print("店を選ぶ段階（500m → 1000m → サブのジャンル）、予算、上位10店の確かめが通りました")
+
+    # 推薦理由の文：票の内訳は、渡された順ではなく「食べたい」から順に並べ、0人の段階は書かない
+    assert _genre_reason({"2": 2, "1": 1, "0": 1}) == "食べたい2人・やや食べたい1人・普通1人"
+    assert _genre_reason({"-2": 1, "2": 3}) == "食べたい3人・避けたい1人"
+    assert _genre_reason({"0": 4, "1": 0}) == "普通4人"
+    assert _shop_reason(_shop("A", "G008", 160)) == "駅から160m・平均予算2001～3000円"
+    print("推薦理由の文（票の内訳、駅からの距離と平均予算）の確かめが通りました")
 
     # 推薦の流れを、search の代わりに作った店を返す関数で確かめる
     fake_ranking = ["G007", "G008", "G017", "G001", "G004", "G013", "G014"]
@@ -478,9 +509,13 @@ if __name__ == "__main__":
     assert [e["genre"] for e in result] == ["G007", "G001", "G004"], result
     assert _names(result[0]["shops"]) == ["中1", "中2", "中3"]
     assert result[0]["votes"] == {"2": 3, "-2": 1}
+    # 推薦理由は、ジャンルにも店にも付く
+    assert result[0]["reason"] == "食べたい3人・避けたい1人"
+    assert result[1]["reason"] == "普通4人"
+    assert result[0]["shops"][0]["reason"] == "駅から100m・平均予算2001～3000円"
     assert sorted(called) == sorted(fake_ranking[:MAX_TRIED_GENRES]), called
-    assert all(set(e) == {"genre", "votes", "shops"} for e in result)
-    assert all(set(s) == set(SHOP_KEYS) for e in result for s in e["shops"])
+    assert all(set(e) == {"genre", "votes", "reason", "shops"} for e in result)
+    assert all(set(s) == set(SHOP_KEYS) | {"reason"} for e in result for s in e["shops"])
 
     # 3店そろうジャンルがなければ、6ジャンルまで試して、空のリストを返す
     called.clear()
@@ -499,7 +534,7 @@ if __name__ == "__main__":
     else:
         raise AssertionError("検索できないジャンルがあったのにエラーにならなかった")
     search = real_search
-    print("推薦の流れ（繰り下げ、同じ店を2回出さない、6ジャンルまで、エラー）の確かめが通りました")
+    print("推薦の流れ（繰り下げ、同じ店を2回出さない、6ジャンルまで、エラー、推薦理由）の確かめが通りました")
 
     # ===== 実際のAPIで確かめる =====
     # 新宿駅で焼肉（G008）を検索する
@@ -537,10 +572,12 @@ if __name__ == "__main__":
     seconds = time.perf_counter() - start
     print(f"新宿駅・予算の上限3000円の推薦：{len(result)}ジャンル（{seconds:.1f}秒）")
     for entry in result:
-        print(f"  {entry['genre']}　票 {json.dumps(entry['votes'])}")
+        print(f"  {entry['genre']}　{entry['reason']}")
         for s in entry["shops"]:
-            print(f"    {s['name']}：{s['distance_m']}m・{s['budget']}")
+            print(f"    {s['name']}：{s['reason']}")
     assert len(result) == GENRES_TO_SHOW
+    assert all(e["reason"] == _genre_reason(votes[e["genre"]]) for e in result)
+    assert all(s["reason"] == _shop_reason(s) for e in result for s in e["shops"])
     assert all(len(e["shops"]) == SHOPS_PER_GENRE for e in result)
     urls = [s["url"] for e in result for s in e["shops"]]
     assert len(set(urls)) == len(urls), "同じ店が2回出ている"
