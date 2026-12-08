@@ -2,12 +2,14 @@
 
 担当：B 小出
 使い方：python notebooks/B_preview.py → ブラウザで http://127.0.0.1:5001/ を開く
+- templates/・static/・このファイルを保存すると、開いている画面が自動で読み込み直される
+- http://127.0.0.1:5001/phone で、全画面をスマホの幅（375px）で並べて見られる
 渡す値の名前と形は docs/システム設計.md「1.3 画面に渡す値」に合わせている。
 app.py（A）とは別に動く。フォームを送信しても何も保存しない。
 """
 import os
 
-from flask import Flask, render_template, request
+from flask import Flask, abort, render_template, request
 from markupsafe import escape
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -158,14 +160,89 @@ def show_posted():
     return f"<h1>送信された値</h1><ul>{items}</ul><a href='/'>戻る</a>"
 
 
+# ---- 保存したら自動で読み込み直す仕組み（追加のライブラリは使わない） ----
+WATCH_DIRS = [os.path.join(ROOT, "templates"), os.path.join(ROOT, "static")]
+
+
+def latest_change():
+    """見張っているファイルのうち、一番新しい更新時刻"""
+    times = [os.path.getmtime(os.path.abspath(__file__))]
+    for d in WATCH_DIRS:
+        for folder, _, files in os.walk(d):
+            times += [os.path.getmtime(os.path.join(folder, f)) for f in files]
+    return max(times)
+
+
+@app.route("/__changed")
+def changed():
+    return str(latest_change())
+
+
+# 1秒ごとに更新時刻を聞き、変わっていたら読み込み直す。
+# スマホ幅の一覧（/phone）の中に入っている画面は、外側のページがまとめて読み込み直す
+RELOAD_SCRIPT = """<script>
+(() => {
+  if (window !== window.top) return;
+  let last = null;
+  setInterval(async () => {
+    try {
+      const t = await (await fetch("/__changed")).text();
+      if (last !== null && t !== last) location.reload();
+      last = t;
+    } catch (e) { /* 再起動中は無視する */ }
+  }, 1000);
+})();
+</script>"""
+
+
+@app.after_request
+def inject_reload(res):
+    if res.mimetype == "text/html" and request.method == "GET" and request.path != "/__changed":
+        html = res.get_data(as_text=True)
+        res.set_data(html.replace("</body>", RELOAD_SCRIPT + "</body>") if "</body>" in html else html + RELOAD_SCRIPT)
+    return res
+
+
 @app.route("/")
 def index():
-    links = "".join(f'<li><a href="/preview/{name}">{name}</a>（{tpl}）</li>' for name, tpl in TEMPLATES.items())
-    return f"<h1>画面のプレビュー</h1><ul>{links}</ul>"
+    links = "".join(
+        f'<li><a href="/preview/{name}">{name}</a>（{tpl}）・<a href="/phone/{name}">スマホ幅</a></li>'
+        for name, tpl in TEMPLATES.items()
+    )
+    return (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'><title>画面のプレビュー</title></head><body>"
+        "<h1>画面のプレビュー</h1>"
+        "<p><a href='/phone'>全画面をスマホの幅で並べて見る</a></p>"
+        f"<ul>{links}</ul></body></html>"
+    )
+
+
+@app.route("/phone")
+@app.route("/phone/<name>")
+def phone(name=None):
+    """スマホの幅（375×740）の枠に画面を入れて並べる"""
+    if name is not None and name not in TEMPLATES:
+        abort(404)
+    names = [name] if name else list(TEMPLATES)
+    frames = "".join(
+        f'<figure><figcaption>{n}</figcaption><iframe src="/preview/{n}" width="375" height="740"></iframe></figure>'
+        for n in names
+    )
+    return (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'><title>スマホ幅のプレビュー</title><style>"
+        "body{font-family:sans-serif;background:#dee2e6;margin:16px}"
+        ".grid{display:flex;flex-wrap:wrap;gap:24px}figure{margin:0}"
+        "figcaption{font-weight:bold;margin-bottom:4px}"
+        "iframe{border:8px solid #343a40;border-radius:24px;background:#fff}"
+        "</style></head><body><p><a href='/'>一覧へ戻る</a></p>"
+        f"<div class='grid'>{frames}</div></body></html>"
+    )
 
 
 @app.route("/preview/<name>", methods=["GET", "POST"])
 def preview(name):
+    if name not in TEMPLATES:
+        abort(404)
     if request.method == "POST":
         # 送信された値をそのまま表示する（フォームの name が正しいかの確認用）
         return show_posted()
@@ -180,9 +257,12 @@ def dummy_post(name=None):
 
 
 if __name__ == "__main__":
-    # 全画面がエラーなく表示できるかを一度に確かめる
-    with app.test_client() as client:
-        for name in TEMPLATES:
-            res = client.get(f"/preview/{name}")
-            print(f"{name:16} {res.status_code}")
+    # 全画面がエラーなく表示できるかを一度に確かめる（debug の再起動のたびに2回出ないよう、最初の1回だけ）
+    if not os.environ.get("WERKZEUG_RUN_MAIN"):
+        with app.test_client() as client:
+            for name in TEMPLATES:
+                res = client.get(f"/preview/{name}")
+                print(f"{name:16} {res.status_code}")
+        print("一覧：http://127.0.0.1:5001/　スマホ幅で全画面：http://127.0.0.1:5001/phone")
+    # debug=True：テンプレートを保存すると、次に開いたときに新しい中身で表示される
     app.run(port=5001, debug=True)
