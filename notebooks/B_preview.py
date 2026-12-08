@@ -8,6 +8,7 @@ app.py（A）とは別に動く。フォームを送信しても何も保存し�
 import os
 
 from flask import Flask, render_template, request
+from markupsafe import escape
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 app = Flask(
@@ -21,12 +22,13 @@ DUMMY = {
     "top": {},
     "form": {
         "group_name": "ゼミの打ち上げ",
-        "stations": ["立川", "国立", "新宿", "大宮", "新木場", "押上"],
+        "stations": ["立川", "国立", "新宿", "渋谷", "新木場", "押上"],  # 今は東京都内の駅だけ
         "budgets": [2000, 3000, 4000, 5000],
         "error": "",
     },
     "form_error": {
-        "group_name": "ゼミの打ち上げ",
+        # コードを入れられても、文字として表示されるか（スクリプトが動かないか）を確かめる
+        "group_name": "<script>alert('XSS')</script>",
         "stations": ["立川", "国立", "新宿"],
         "budgets": [2000, 3000, 4000, 5000],
         "error": "この名前はすでに使われています",
@@ -47,6 +49,13 @@ DUMMY = {
             {"code": "G001", "name": "居酒屋", "rating": 0, "estimated": True},
             {"code": "G004", "name": "和食", "rating": -1, "estimated": True},
             {"code": "G007", "name": "中華", "rating": -2, "estimated": False},
+        ],
+    },
+    # 評価が文字で届いたとき（"2" など）でも、正しいボタンが選ばれるか
+    "confirm_str": {
+        "genres": [
+            {"code": "G008", "name": "焼肉・ホルモン", "rating": "2", "estimated": False},
+            {"code": "G004", "name": "和食", "rating": "-1", "estimated": True},
         ],
     },
     "done": {"is_organizer": False, "admin_url": ""},
@@ -105,18 +114,48 @@ DUMMY = {
 }
 
 # ダミーの名前 → 使うテンプレート
+# 結果画面：型のずれ・写真の読み込み失敗・店0件のとき
+DUMMY["result_edge"] = {
+    "station": "新宿",
+    "times": [{"name": "とても長い名前のメンバーとても長い名前のメンバー", "minutes": 30}],
+    "genres": [
+        {
+            "name": "焼肉・ホルモン",
+            "votes": {2: 3, 0: 1},  # キーが数
+            "shops": [
+                {"name": "写真が読み込めない店", "url": "https://example.com/1", "distance_m": 160.347,
+                 "budget": "2001～3000円", "photo": "https://invalid.invalid/no.jpg"},
+            ],
+        },
+        {"name": "居酒屋", "votes": {"1": 2}, "shops": []},  # 店が0件
+    ],
+    "note": "アレルギーや苦手な食材は、お店に確認してください。",
+}
+DUMMY["form_str"] = dict(DUMMY["form"], budgets=["2000", "3000"])  # 予算が文字で届いたとき
+DUMMY["result_empty"] = {"station": "新宿", "times": [], "genres": [], "note": ""}
+
 TEMPLATES = {
     "top": "top.html",
     "form": "form.html",
     "form_error": "form.html",
     "chat": "chat.html",
     "confirm": "confirm.html",
+    "confirm_str": "confirm.html",
     "done": "done.html",
     "done_organizer": "done.html",
     "admin": "admin.html",
     "admin_empty": "admin.html",
     "result": "result.html",
+    "result_edge": "result.html",
+    "result_empty": "result.html",
+    "form_str": "form.html",
 }
+
+
+def show_posted():
+    """送信された値を表示する。値は escape して、入力されたコードが動かないようにする"""
+    items = "".join(f"<li>{escape(k)} = {escape(v)}</li>" for k, v in request.form.items(multi=True))
+    return f"<h1>送信された値</h1><ul>{items}</ul><a href='/'>戻る</a>"
 
 
 @app.route("/")
@@ -129,7 +168,7 @@ def index():
 def preview(name):
     if request.method == "POST":
         # 送信された値をそのまま表示する（フォームの name が正しいかの確認用）
-        return f"<h1>送信された値</h1><pre>{dict(request.form)}</pre><a href='/'>戻る</a>"
+        return show_posted()
     return render_template(TEMPLATES[name], **DUMMY[name])
 
 
@@ -137,7 +176,7 @@ def preview(name):
 @app.route("/groups", methods=["POST"])
 @app.route("/preview/<name>/close", methods=["POST"])
 def dummy_post(name=None):
-    return f"<h1>送信された値</h1><pre>{dict(request.form)}</pre><a href='/'>戻る</a>"
+    return show_posted()
 
 
 if __name__ == "__main__":

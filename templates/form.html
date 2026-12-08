@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block title %}回答フォーム｜まんなかメシ{% endblock %}
 {% block content %}
+{# 対象の駅の範囲を広げたら（関東圏など）、この文言だけを直す #}
+{% set station_msg = "東京都内の駅名を入力してください" %}
+
 <h1>{{ group_name }}</h1>
 <p class="lead">まずは名前・最寄り駅・予算を教えてください。</p>
 
@@ -10,23 +13,31 @@
   {% endif %}
 
   <label for="name" class="label">名前</label>
+  {# pattern：空白だけの名前は受け付けない。長さの上限は20文字 #}
   <input type="text" id="name" name="name" class="input"
-         placeholder="例：小出" required autofocus>
+         placeholder="例：小出" required autofocus
+         maxlength="20" pattern=".*\S.*"
+         data-error-msg="名前を入力してください" data-error-id="name-error">
+  <p id="name-error" class="error" hidden></p>
 
   <label for="station" class="label">最寄り駅</label>
-  <select id="station" name="station" class="input" required>
-    <option value="" disabled selected>駅を選んでください</option>
+  {# 打つと駅一覧（Dの駅データ）から候補が出る。一覧にない駅名では送れない #}
+  <input type="text" id="station" name="station" class="input" list="station-list"
+         placeholder="例：新宿" required autocomplete="off"
+         data-error-msg="{{ station_msg }}" data-error-id="station-error">
+  <datalist id="station-list">
     {% for s in stations %}
-    <option value="{{ s }}">{{ s }}</option>
+    <option value="{{ s }}">
     {% endfor %}
-  </select>
+  </datalist>
+  <p id="station-error" class="error" hidden></p>
 
   <p class="label">予算（1人あたりの上限）</p>
   <div class="choice-row">
     {% for b in budgets %}
     <label class="choice">
       <input type="radio" name="budget" value="{{ b }}" required>
-      <span>{{ "{:,}".format(b) }}円まで</span>
+      <span>{{ "{:,}".format(b | int) }}円まで</span>
     </label>
     {% endfor %}
   </div>

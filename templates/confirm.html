@@ -18,7 +18,7 @@
       {% for value, label in levels %}
       <label class="rating-choice level{{ value }}">
         <input type="radio" name="rating_{{ g.code }}" value="{{ value }}"
-               {% if g.rating == value %}checked{% endif %}>
+               {% if g.rating | int == value %}checked{% endif %}>
         <span>{{ label }}</span>
       </label>
       {% endfor %}

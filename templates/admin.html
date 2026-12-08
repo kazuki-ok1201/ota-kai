@@ -31,7 +31,7 @@
   {% if can_close %}
   <button type="submit" class="btn btn-primary" onclick="return confirm('締め切って結果を出しますか？')">締め切って結果を出す</button>
   {% else %}
-  <button type="submit" class="btn btn-primary" disabled>締め切って結果を出す</button>
+  <button type="submit" class="btn btn-primary" disabled data-keep-disabled>締め切って結果を出す</button>
   <p class="field-hint">回答した人が1人以上になると締め切れます。</p>
   {% endif %}
 </form>

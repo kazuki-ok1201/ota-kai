@@ -6,11 +6,12 @@
 
 <form action="/groups" method="post" class="card">
   <label for="group_name" class="label">グループ名</label>
+  {# pattern：空白だけの名前は受け付けない。長さの上限は30文字 #}
   <input type="text" id="group_name" name="group_name" class="input"
          placeholder="例：ゼミの打ち上げ" required autofocus
-         oninvalid="this.setCustomValidity('名称を入力してください'); document.getElementById('name-error').hidden = false"
-         oninput="this.setCustomValidity(''); document.getElementById('name-error').hidden = true">
-  <p id="name-error" class="error" hidden>名称を入力してください</p>
+         maxlength="30" pattern=".*\S.*"
+         data-error-msg="名称を入力してください" data-error-id="group-name-error">
+  <p id="group-name-error" class="error" hidden></p>
   <button type="submit" class="btn btn-primary">作成する</button>
 </form>
 {% endblock %}

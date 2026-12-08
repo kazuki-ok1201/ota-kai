@@ -10,6 +10,16 @@
 </div>
 
 <form method="post" class="chat-input">
+  {# 文章の欄と送信ボタンを、選択肢より先に書く。
+     Enterキーで送るとき、ブラウザはフォームの中で最初の送信ボタンを使うため。
+     見た目の順番（選択肢が上）は style.css で入れ替えている #}
+  <div class="text-row">
+    <input type="text" name="text" class="input" maxlength="200"
+           placeholder="{{ placeholder or '例：焼肉が食べたい' }}" autofocus autocomplete="off"
+           data-chat-text data-error-id="chat-error">
+    <button type="submit" class="btn btn-primary btn-send">送信</button>
+  </div>
+  <p id="chat-error" class="error" hidden>メッセージを入力するか、ボタンを選んでください</p>
   {% if buttons %}
   <div class="choice-row">
     {% for b in buttons %}
@@ -17,10 +27,5 @@
     {% endfor %}
   </div>
   {% endif %}
-  <div class="text-row">
-    <input type="text" name="text" class="input"
-           placeholder="{{ placeholder or '例：焼肉が食べたい' }}" autofocus autocomplete="off">
-    <button type="submit" class="btn btn-primary btn-send">送信</button>
-  </div>
 </form>
 {% endblock %}
