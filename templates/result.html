@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}結果｜まんなかメシ{% endblock %}
 {% block content %}
+{# 集合駅は「食卓を置く場所」として見せる（デザイン案の決定、12/9）。「集合駅」の語も残して、何の情報かを分かるようにする #}
 <section class="card center">
-  <p class="muted">集合駅</p>
+  <p class="muted">みんなの食卓を用意しました（集合駅）</p>
   <h1 class="station">{{ station }}</h1>
   <ul class="time-list">
     {% for t in times %}
@@ -53,10 +54,8 @@
 </section>
 {% endif %}
 
-{# ホットペッパーグルメ Webサービスのクレジット表示（ご利用案内で義務。テキスト形式を使う）
+{# 店の写真はホットペッパーの画像なので、画像提供のクレジットを出す（ご利用案内で義務。Issue #15）。
+   「Powered by ホットペッパーグルメ Webサービス」は、全画面の下（base.html）に出している
    https://webservice.recruit.co.jp/doc/hotpepper/guideline.html #}
-<footer class="credit">
-  <p>【画像提供：ホットペッパー グルメ】</p>
-  <p>Powered by <a href="http://webservice.recruit.co.jp/" target="_blank" rel="noopener">ホットペッパーグルメ Webサービス</a></p>
-</footer>
+<p class="credit">【画像提供：ホットペッパー グルメ】</p>
 {% endblock %}

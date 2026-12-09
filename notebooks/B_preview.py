@@ -7,7 +7,9 @@
 渡す値の名前と形は docs/システム設計.md「1.3 画面に渡す値」に合わせている。
 app.py（A）とは別に動く。フォームを送信しても何も保存しない。
 """
+import json
 import os
+import time
 
 from flask import Flask, abort, render_template, request
 from markupsafe import escape
@@ -134,6 +136,20 @@ DUMMY["result_edge"] = {
     "note": "アレルギーや苦手な食材は、お店に確認してください。",
 }
 DUMMY["form_str"] = dict(DUMMY["form"], budgets=["2000", "3000"])  # 予算が文字で届いたとき
+
+# 確認画面：本番と同じく17ジャンルすべてを渡す。上の5つ以外は「普通」（推定）にする
+with open(os.path.join(ROOT, "data", "genres.json"), encoding="utf-8") as f:
+    ALL_GENRES = [(g["code"], g["name"]) for g in json.load(f)]
+_given = {g["code"] for g in DUMMY["confirm"]["genres"]}
+DUMMY["confirm"]["genres"] += [
+    {"code": code, "name": name, "rating": 0, "estimated": True}
+    for code, name in ALL_GENRES if code not in _given
+]
+# 好みが1つも読み取れなかったとき（全部「普通」）
+DUMMY["confirm_none"] = {
+    "genres": [{"code": code, "name": name, "rating": 0, "estimated": True} for code, name in ALL_GENRES],
+}
+DUMMY["confirm_plate"] = DUMMY["confirm"]  # 予備案は、本番の確認画面と同じ値で見比べる
 DUMMY["result_empty"] = {"station": "新宿", "times": [], "genres": [], "note": ""}
 
 TEMPLATES = {
@@ -143,6 +159,8 @@ TEMPLATES = {
     "chat": "chat.html",
     "confirm": "confirm.html",
     "confirm_str": "confirm.html",
+    "confirm_none": "confirm.html",
+    "confirm_plate": "confirm_plate.html",  # 確認画面の予備案（案1：お皿を手前・奥に動かす）
     "done": "done.html",
     "done_organizer": "done.html",
     "admin": "admin.html",
@@ -195,11 +213,28 @@ RELOAD_SCRIPT = """<script>
 </script>"""
 
 
+def preview_nav(current):
+    """画面の右下に出す、ほかの画面へ移るための選択欄。
+    ページ移動の演出（style.css の View Transitions）は、アドレス欄に打って移ったときには動かないため、
+    ここから移って演出を確かめる"""
+    options = "".join(
+        f'<option value="/preview/{n}"{" selected" if n == current else ""}>{n}</option>' for n in TEMPLATES
+    )
+    return (
+        '<select aria-label="プレビューの画面を移る" onchange="location.href=this.value" '
+        'style="position:fixed;right:8px;bottom:8px;z-index:9999;font-size:12px;opacity:.8">'
+        f"{options}</select>"
+    )
+
+
 @app.after_request
 def inject_reload(res):
     if res.mimetype == "text/html" and request.method == "GET" and request.path != "/__changed":
         html = res.get_data(as_text=True)
-        res.set_data(html.replace("</body>", RELOAD_SCRIPT + "</body>") if "</body>" in html else html + RELOAD_SCRIPT)
+        extra = RELOAD_SCRIPT
+        if request.path.startswith("/preview/"):
+            extra = preview_nav(request.path.split("/")[2]) + extra
+        res.set_data(html.replace("</body>", extra + "</body>") if "</body>" in html else html + extra)
     return res
 
 
@@ -253,6 +288,9 @@ def preview(name):
 @app.route("/groups", methods=["POST"])
 @app.route("/preview/<name>/close", methods=["POST"])
 def dummy_post(name=None):
+    if name is not None:
+        # 締め切り：本番では結果が出るまで最大5秒ほどかかる。「献立を考えています」を確かめられるように少し待つ
+        time.sleep(3)
     return show_posted()
 
 

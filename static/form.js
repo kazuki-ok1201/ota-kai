@@ -3,6 +3,8 @@
 // - 駅名を、Dの駅一覧（datalist）にあるものだけにする
 // - チャットで空のまま送信しない
 // - 送信ボタンの2度押しを防ぐ
+// - 回答フォームの「あいさつ → 注文票」の切り替え
+// - 幹事画面の締め切り後に「献立を考えています」を出す
 // ※ 画面側のチェックは外せるので、本当のチェックは app.py（A）でも行う
 
 // 「新宿駅」「 新宿 」→「新宿」
@@ -11,6 +13,19 @@ function normalizeStation(value) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  // 0. 回答フォーム：「注文票を書く」を押したら、あいさつを閉じてフォームを出す（style.css の .order-steps）
+  document.querySelectorAll("[data-order-steps]").forEach((steps) => {
+    const open = steps.querySelector("[data-open-order]");
+    if (!open) return;
+    open.addEventListener("click", (e) => {
+      e.preventDefault();
+      steps.classList.add("is-open");
+      window.scrollTo(0, 0);
+      const first = steps.querySelector("form input:not([type=hidden])");
+      if (first) first.focus();
+    });
+  });
+
   // 1. data-error-msg を持つ入力欄：エラーの文言を、data-error-id の要素（欄のすぐ下）に出す
   document.querySelectorAll("input[data-error-msg]").forEach((input) => {
     const error = document.getElementById(input.dataset.errorId);
@@ -82,6 +97,12 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       form.dataset.submitted = "1";
+
+      // 締め切り：結果が出るまでの待ち時間に「献立を考えています」を出す
+      if (form.hasAttribute("data-cooking")) {
+        const overlay = document.querySelector("[data-cooking-overlay]");
+        if (overlay) overlay.hidden = false;
+      }
       // 送信の中身が決まったあとでボタンを押せなくする（先に押せなくすると、押したボタンの値が送られない）
       setTimeout(() => {
         form.querySelectorAll("button").forEach((b) => { b.disabled = true; });
@@ -93,6 +114,7 @@ document.addEventListener("DOMContentLoaded", () => {
 // 「戻る」で画面に戻ったとき、押せなくしたボタンを元に戻す
 window.addEventListener("pageshow", (e) => {
   if (!e.persisted) return;
+  document.querySelectorAll("[data-cooking-overlay]").forEach((o) => { o.hidden = true; });
   document.querySelectorAll("form").forEach((form) => {
     delete form.dataset.submitted;
     form.querySelectorAll("button").forEach((b) => {

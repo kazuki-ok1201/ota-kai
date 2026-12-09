@@ -1,13 +1,19 @@
 /* まんなかメシ 共通スタイル（スマホ縦画面が基本） */
 
+/* 配色：デザイン案（docs/進捗/デザイン案.md）の「クリーム × テラコッタ × ダークブラウン」。
+   文字とボタンに使う色は、背景との明るさの差（コントラスト）が 4.5:1 以上になるように濃くしている
+   （テラコッタ #CF7959 のままだと白い文字で約3.2:1 で足りないため）。
+   アプリコットとセージグリーンは薄く、文字には足りないので、絵と飾りだけに使う */
 :root {
-  --accent: #e8590c;       /* 目立たせたいところだけに使うオレンジ */
-  --accent-light: #fff4e6;
-  --text: #212529;
-  --muted: #6c757d;
-  --border: #dee2e6;
-  --bg: #f8f9fa;
+  --accent: #a9512f;       /* 濃いテラコッタ。ボタン・強調・ヘッダー（白い文字と約5.4:1、背景と約5.0:1） */
+  --accent-light: #fbe9dc;
+  --text: #453d33;         /* ダークブラウン（背景と約10:1） */
+  --muted: #6b6157;        /* 補足の文字（背景と約5.7:1） */
+  --border: #e8dccb;
+  --bg: #fff7e9;           /* クリーム */
   --error: #c92a2a;
+  --apricot: #edb18c;      /* 飾りだけ */
+  --sage: #8ca58b;         /* 飾りだけ */
 }
 
 * { box-sizing: border-box; }
@@ -23,11 +29,23 @@ body {
 }
 
 .site-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   background: var(--accent);
   color: #fff;
   font-weight: bold;
   padding: 12px 16px;
+  view-transition-name: site-header; /* ページ移動の演出で、ヘッダーだけは動かさない */
 }
+
+.logo { width: 26px; height: 26px; flex-shrink: 0; }
+
+/* うさぎの料理人：トップ・完了画面 */
+.hero { margin: 8px 0 4px; }
+.hero-chara { width: 112px; height: 112px; display: block; margin: 0 auto; }
+.hero-catch { margin: 4px 0 0; font-weight: bold; color: var(--accent); }
+.done-chara { width: 96px; height: 96px; display: block; margin: 0 auto 4px; }
 
 .container {
   max-width: 480px;
@@ -106,8 +124,48 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 .choice input:checked + span { background: var(--accent); color: #fff; }
 .choice input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-light); }
 
+/* 回答フォーム：あいさつ → 注文票（form.html・form.js） */
+.greeting { text-align: center; }
+.greeting-chara { width: 120px; height: 120px; display: block; margin: 8px auto 0; }
+.greeting-say {
+  position: relative;
+  margin: 12px 0 0;
+  padding: 12px 16px;
+  background: #fff;
+  border: 2px solid var(--apricot);
+  border-radius: 16px;
+  text-align: left;
+}
+.greeting-say::before { /* 吹き出しのしっぽ（上向き） */
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  translate: -50% 0;
+  border: 10px solid transparent;
+  border-top: 0;
+  border-bottom-color: var(--apricot);
+}
+.greeting-say p { margin: 4px 0; }
+.order-title { margin-bottom: 0; }
+/* JavaScript が動くときだけ切り替える（動かないときは両方を見せ、ボタンはフォームへのリンクになる） */
+.js .order-steps:not(.is-open) .order-form { display: none; }
+.js .order-steps.is-open .greeting { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .js .order-steps.is-open .order-form { animation: order-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
+}
+@keyframes order-in {
+  from { opacity: 0; transform: translateY(16px); }
+}
+
 /* チャット */
 .chat-log { padding-bottom: 8px; }
+/* ボットの発言の左に、うさぎの料理人の顔を出す */
+.from-bot { align-items: flex-end; gap: 6px; }
+.bot-avatar { width: 36px; height: 36px; flex-shrink: 0; }
+/* 「ボタンで選ぶ」「ことばで伝える」の見出し。2つを同じくらい目立たせる */
+.input-caption { margin: 0 0 4px; font-size: 13px; font-weight: bold; color: var(--muted); }
+.choice-block { order: -1; margin-bottom: 8px; }
 .bubble-row { display: flex; margin: 8px 0; }
 .bubble-row.from-user { justify-content: flex-end; }
 .bubble {
@@ -127,10 +185,9 @@ h2 { font-size: 18px; margin: 0 0 8px; }
   display: flex;
   flex-direction: column;
 }
-/* HTMLでは文章の欄が先（Enterキー対策）。見た目は選択肢を上に出す */
-.chat-input .choice-row { order: -1; margin-bottom: 8px; }
+/* HTMLでは文章の欄が先（Enterキー対策）。見た目は選択肢を上に出す（.choice-block の order） */
 .text-row { display: flex; gap: 8px; }
-.btn-send { width: auto; margin: 0; padding: 0 16px; }
+.btn-send { width: auto; margin: 0; padding: 0 16px; flex-shrink: 0; white-space: nowrap; }
 
 /* 確認画面：5段階のボタン */
 .legend { font-size: 14px; }
@@ -170,6 +227,207 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 .level-2 input:checked + span { background: #1971c2; }
 .rating-choice input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-light); }
 
+/* ---- 確認画面の予備案（案1）：テーブルの上のお皿（confirm_plate.html） ----
+   左が奥（避けたい）、右が手前（食べたい）。選んだ段階の場所へお皿が動く。
+   お皿は飾りで、実際に選ぶのは下のラジオボタン（文字の名前つき）。
+   :has が使えないブラウザでは、お皿を出さず、選んだ段階の印と文字だけで分かるようにする */
+.plate-card .mat {
+  position: relative;
+  border-radius: 12px;
+  /* 奥ほど少し暗く、手前ほど明るいテーブル */
+  background: linear-gradient(to right, #ece3d8, #fff8ef);
+}
+.plate-card .rating-row { gap: 0; }
+.plate-card .rating-choice span {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 0;
+  padding: 8px 0 6px;
+  border: none;
+  background: none;
+  color: var(--text);
+}
+.plate-card .spot {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px dotted #c9bfb3; /* お皿の置き場所 */
+}
+.plate-card .rating-choice input:checked + span {
+  color: var(--text);
+  background: none;
+  font-weight: bold;
+}
+.plate-card .rating-choice input:checked + span .spot { border-style: solid; border-color: var(--accent); background: #fff; }
+.plate-card .rating-choice input:focus-visible + span .spot { outline: 3px solid var(--accent); outline-offset: 2px; }
+.plate-card .mat-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 動くお皿 */
+.plate-card .plate { display: none; }
+@supports selector(:has(a)) {
+  .plate-card .plate {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    width: 52px;
+    height: 52px;
+    translate: -50% 0;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #d6cabc;
+    box-shadow: 0 3px 8px rgba(69, 61, 51, 0.18);
+    pointer-events: none; /* 下の選択肢を押せるように */
+    z-index: 1;
+    transition: left 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), scale 0.5s ease, opacity 0.5s ease;
+  }
+  .plate-card .dish { font-size: 26px; line-height: 1; transition: opacity 0.3s ease; }
+  /* 推定で置いたお皿は点線 */
+  .plate-card.is-estimated .plate { border-style: dashed; border-color: var(--muted); }
+  /* お皿があるときは、選んだ場所の印を目立たせない（お皿が乗るため） */
+  .plate-card .rating-choice input:checked + span .spot { border-color: transparent; background: none; }
+
+  /* 段階ごとの位置と見た目（列の真ん中：10%、30%、50%、70%、90%） */
+  .plate-card .mat:has(.level-2 input:checked) .plate { left: 10%; scale: 0.8; opacity: 0.6; }
+  .plate-card .mat:has(.level-1 input:checked) .plate { left: 30%; scale: 0.88; opacity: 0.75; }
+  .plate-card .mat:has(.level0 input:checked) .plate  { left: 50%; scale: 1; }
+  .plate-card .mat:has(.level1 input:checked) .plate  { left: 70%; scale: 1.08; }
+  .plate-card .mat:has(.level2 input:checked) .plate  { left: 90%; scale: 1.15; }
+
+  /* 避けたい：ふたをかぶせる */
+  .plate-card .plate::after {
+    content: "";
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 12px;
+    height: 0;
+    border-radius: 999px 999px 4px 4px;
+    background: #adb5bd;
+    transition: height 0.4s ease;
+  }
+  .plate-card .mat:has(.level-2 input:checked) .plate::after { height: 26px; }
+  .plate-card .mat:has(.level-2 input:checked) .dish { opacity: 0; }
+
+  /* 食べたい：湯気を立てる */
+  .plate-card .plate::before {
+    content: "∿∿";
+    position: absolute;
+    top: -16px;
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: #a08f7c;
+    opacity: 0;
+  }
+  .plate-card .mat:has(.level2 input:checked) .plate::before { opacity: 1; }
+  @media (prefers-reduced-motion: no-preference) {
+    .plate-card .mat:has(.level2 input:checked) .plate::before { animation: steam 1.6s ease-in-out infinite; }
+  }
+}
+@keyframes steam {
+  0%   { transform: translateY(4px); opacity: 0; }
+  40%  { opacity: 1; }
+  100% { transform: translateY(-6px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plate-card .plate, .plate-card .dish, .plate-card .plate::after { transition: none; }
+}
+
+/* 確認画面：「あなたの好み」の見出しと、普通のジャンルをたたむ欄 */
+.section-title { font-size: 16px; margin: 16px 0 8px; }
+.more-genres { margin: 16px 0; }
+.more-genres > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px dashed var(--muted);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.more-genres > summary::-webkit-details-marker { display: none; }
+.more-genres > summary::after { content: "開く ▼"; font-size: 12px; color: var(--muted); }
+.more-genres[open] > summary { margin-bottom: 12px; }
+.more-genres[open] > summary::after { content: "閉じる ▲"; }
+.more-genres > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* ---- 確認画面（案3）：キャラクターの表情（confirm.html） ----
+   選んだ段階の表情とひとことを、お皿の横に出す。:has が使えないブラウザでは反応の欄を出さない */
+.face-card .rating-choice span { flex-direction: column; gap: 2px; min-height: 64px; }
+.face-card .face { width: 28px; height: 28px; transition: transform 0.2s ease; }
+.face-card b.face { width: auto; height: auto; font-size: 22px; line-height: 1; font-weight: normal; } /* confirm_face.html（絵文字の版）用 */
+.face-card .rating-choice input:checked + span .face { transform: scale(1.2); }
+.face-card .rating-choice input:not(:checked) + span .face { filter: grayscale(0.7); opacity: 0.6; }
+/* 選んだボタン：白い文字だと薄い色の地で読みにくいため、うすい色の地に濃い文字＋色の枠にする */
+.face-card .rating-choice input:checked + span { color: var(--text); font-weight: bold; border-width: 2px; border-style: solid; }
+.face-card .level2 input:checked + span  { background: #ffe8d9; border-color: #d9480f; }
+.face-card .level1 input:checked + span  { background: #fff4e6; border-color: #fd7e14; }
+.face-card .level0 input:checked + span  { background: #f1f3f5; border-color: #868e96; }
+.face-card .level-1 input:checked + span { background: #e7f5ff; border-color: #4dabf7; }
+.face-card .level-2 input:checked + span { background: #d0ebff; border-color: #1971c2; }
+.face-card .reaction { display: none; }
+@supports selector(:has(a)) {
+  .face-card .reaction { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .face-card .face-plate {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #d6cabc;
+    font-size: 24px;
+  }
+  .face-card.is-estimated .face-plate { border-style: dashed; border-color: var(--muted); }
+  .face-card .face-char { line-height: 0; }
+  .face-card .face-char .usagi { width: 48px; height: 48px; }
+  .face-card .face-say {
+    position: relative;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: var(--accent-light);
+    font-size: 14px;
+  }
+  .face-card .face-say::before { /* 吹き出しのしっぽ */
+    content: "";
+    position: absolute;
+    left: -6px;
+    top: 50%;
+    translate: 0 -50%;
+    border: 6px solid transparent;
+    border-left: 0;
+    border-right-color: var(--accent-light);
+  }
+  .face-card .face-char > span, .face-card .face-say > span { display: none; }
+  .face-card:has(.level-2 input:checked) .lv-2,
+  .face-card:has(.level-1 input:checked) .lv-1,
+  .face-card:has(.level0 input:checked) .lv0,
+  .face-card:has(.level1 input:checked) .lv1,
+  .face-card:has(.level2 input:checked) .lv2 { display: inline; }
+  @media (prefers-reduced-motion: no-preference) {
+    .face-card .face-char > span { animation: face-pop 0.3s ease; }
+  }
+}
+@keyframes face-pop {
+  from { transform: scale(0.6); }
+  to   { transform: scale(1); }
+}
+
 /* 幹事画面 */
 .qr { width: 180px; height: 180px; margin: 8px auto; display: block; }
 .link-box { word-break: break-all; font-size: 14px; }
@@ -181,6 +439,64 @@ h2 { font-size: 18px; margin: 0 0 8px; }
   border-bottom: 1px solid var(--border);
 }
 .status { font-size: 14px; color: var(--muted); }
+
+/* 幹事画面：みんなの食卓。回答した人の席にお皿が置かれる */
+.member-list.dining-table {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #f3e4cf; /* 木のテーブル */
+  border: 2px solid #e3cfb2;
+}
+.dining-table .seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 8px 4px;
+  border: none;
+  text-align: center;
+}
+.seat-plate {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px dashed #c9b597; /* まだお皿がない席 */
+}
+.seat.is-done .seat-plate {
+  border: 2px solid #d6cabc;
+  background: radial-gradient(circle, #fff 45%, #f6ede2 46%, #fff 70%);
+  box-shadow: 0 2px 6px rgba(69, 61, 51, 0.18);
+}
+.seat-name { font-size: 14px; font-weight: bold; }
+.dining-table .status { font-size: 12px; }
+
+/* 締め切り後：「献立を考えています」を重ねて出す */
+.cooking {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(255, 247, 233, 0.92);
+}
+.cooking[hidden] { display: none; }
+.cooking-box { max-width: 320px; text-align: center; }
+.cooking-box p { margin: 4px 0; }
+.cooking-chara { width: 112px; height: 112px; display: block; margin: 0 auto; }
+.cooking-steam { color: var(--apricot); font-size: 20px; letter-spacing: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .cooking-chara { animation: cooking-bob 1.2s ease-in-out infinite; }
+  .cooking-steam { animation: steam 1.6s ease-in-out infinite; }
+}
+@keyframes cooking-bob {
+  50% { transform: translateY(-6px) rotate(-3deg); }
+}
 .status.done { color: var(--accent); font-weight: bold; }
 
 /* 結果画面 */
@@ -218,7 +534,7 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 @media (hover: hover) {
   .btn:hover:not(:disabled), .shop:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(232, 89, 12, 0.18);
+    box-shadow: 0 6px 16px rgba(169, 81, 47, 0.18);
   }
   .choice span:hover, .btn-choice:hover:not(:disabled) { background: var(--accent-light); }
 }
@@ -234,8 +550,8 @@ h2 { font-size: 18px; margin: 0 0 8px; }
     opacity: 0;
     transform: translateY(16px);
     transition:
-      opacity 0.6s ease var(--reveal-delay, 0s),
-      transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0s);
+      opacity 1.2s ease var(--reveal-delay, 0s),
+      transform 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0s);
   }
   .js:not(.reveal-all) :is(main h1, main .lead, main .card, .genre > h2, .votes, .note, .credit, .chat-log .bubble-row:last-child):not(:has(input, select, textarea)):not([data-revealed]).is-visible {
     opacity: 1;
@@ -243,6 +559,35 @@ h2 { font-size: 18px; margin: 0 0 8px; }
   }
 }
 
+/* ---- ページ移動の演出（ブラウザの View Transitions を使う） ----
+   ボタンやリンクで別のページへ移るとき、今のページの中身が上へ浮きながら消え、
+   新しいページの中身が現れる（新しいページの見出しやカードは、上の「ふわっと出る動き」で下から出てくる）。
+   ヘッダーは両方のページで同じなので動かさない。
+   対応していないブラウザでは、今までどおり普通に切り替わる。
+   チャットどうしの移動（1回送るたび）は、motion.js で演出を取り消す */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-group(root) { animation-duration: 1.2s; }
+  ::view-transition-old(root) {
+    animation: page-leave 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  ::view-transition-new(root) {
+    animation: page-enter 1.2s ease both;
+  }
+  ::view-transition-group(site-header),
+  ::view-transition-old(site-header),
+  ::view-transition-new(site-header) { animation: none; }
+}
+@keyframes page-leave {
+  to { opacity: 0; transform: translateY(-16px); }
+}
+@keyframes page-enter {
+  from { opacity: 0; }
+}
+
 .credit { margin: 16px 0 8px; text-align: center; font-size: 12px; color: var(--muted); }
 .credit p { margin: 2px 0; }
 .credit a { color: inherit; }
+/* 全画面の下：ホットペッパーのクレジット（base.html） */
+.site-footer { padding: 8px 16px 24px; text-align: center; font-size: 12px; color: var(--muted); }
+.site-footer a { color: inherit; }
