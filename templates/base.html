@@ -4,8 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}まんなかメシ{% endblock %}</title>
+  {# JavaScript が動くときだけ「ふわっと出る」動きのために要素を隠す。
+     motion.js が3秒たっても動かなければ、全部を表示する（読み込みに失敗しても画面が空にならないように） #}
+  <script>
+    document.documentElement.classList.add("js");
+    window.__revealFallback = setTimeout(function () {
+      document.documentElement.classList.add("reveal-all");
+    }, 3000);
+  </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='form.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='motion.js') }}" defer></script>
 </head>
 <body>
   <header class="site-header">まんなかメシ</header>

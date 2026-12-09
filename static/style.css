@@ -211,3 +211,38 @@ h2 { font-size: 18px; margin: 0 0 8px; }
   font-size: 14px;
 }
 .note p { margin: 4px 0; }
+/* ---- ボタン・カードのホバーとタップの動き ---- */
+.btn, .shop, .choice span, .btn-choice, .rating-choice span {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+@media (hover: hover) {
+  .btn:hover:not(:disabled), .shop:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(232, 89, 12, 0.18);
+  }
+  .choice span:hover, .btn-choice:hover:not(:disabled) { background: var(--accent-light); }
+}
+.btn:active:not(:disabled), .shop:active { transform: translateY(1px); box-shadow: none; }
+
+/* ---- ふわっと出る動き（motion.js と対象をそろえる） ----
+   JavaScript が動くとき（.js）だけ、最初は透明で少し下にずらしておき、
+   画面に入ったら motion.js が .is-visible を付けて元の位置に戻す。
+   入力欄を含むもの（:has(...)）と、出し終わったもの（[data-revealed]）は対象外。
+   「動きを減らす」設定の人には隠さない */
+@media (prefers-reduced-motion: no-preference) {
+  .js:not(.reveal-all) :is(main h1, main .lead, main .card, .genre > h2, .votes, .note, .credit, .chat-log .bubble-row:last-child):not(:has(input, select, textarea)):not([data-revealed]) {
+    opacity: 0;
+    transform: translateY(16px);
+    transition:
+      opacity 0.6s ease var(--reveal-delay, 0s),
+      transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0s);
+  }
+  .js:not(.reveal-all) :is(main h1, main .lead, main .card, .genre > h2, .votes, .note, .credit, .chat-log .bubble-row:last-child):not(:has(input, select, textarea)):not([data-revealed]).is-visible {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.credit { margin: 16px 0 8px; text-align: center; font-size: 12px; color: var(--muted); }
+.credit p { margin: 2px 0; }
+.credit a { color: inherit; }
