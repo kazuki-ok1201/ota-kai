@@ -15,6 +15,8 @@ from datetime import datetime, timedelta
 
 import requests
 
+from aggregate import majority_grade
+
 # ホットペッパーグルメ WebサービスのURL
 API_BASE = "https://webservice.recruit.co.jp/hotpepper"
 # APIを呼ぶときに待つ最長の秒数（締め切りから結果まで5秒以内が目標のため）
@@ -50,7 +52,7 @@ NEAR_M = 500
 MAX_TRIED_GENRES = 6
 # 推薦の結果に入れる店の項目（システム設計1.7「おすすめの店」）。このほかに推薦理由の reason を付ける
 SHOP_KEYS = ("name", "url", "distance_m", "budget", "photo")
-# 評価の5段階の名前（システム設計1.7「評価の5段階」）。ジャンルの推薦理由は、この順に並べる
+# 評価の5段階の名前（システム設計1.7「評価の5段階」）。ジャンルの推薦理由に使う
 GRADE_NAMES = {"2": "食べたい", "1": "やや食べたい", "0": "普通", "-1": "やや避けたい", "-2": "避けたい"}
 
 # 予算の区切りの上の端（円）。予算マスタAPI（12/7に取得）の名前から書いた。
@@ -175,7 +177,8 @@ def _distance_m(lat1, lng1, lat2, lng2):
 def _to_shop(raw):
     """APIが返した店の情報から、推薦に使う項目だけを取り出す。
 
-    サブのジャンルがない店は、APIの返事に sub_genre がないので None にする。
+    サブのジャンルがない店は、APIの返事に sub_genre がないので None にする（名前は空）。
+    ジャンルの名前（genre_name・sub_genre_name）は、推薦理由の文に使う。
     id・名前・緯度経度・ジャンルのない店は KeyError などを出す（呼ぶ側で外す）。
     """
     sub_genre = raw.get("sub_genre") or {}
@@ -188,7 +191,9 @@ def _to_shop(raw):
         "lat": float(raw["lat"]),
         "lng": float(raw["lng"]),
         "genre": raw["genre"]["code"],
+        "genre_name": raw["genre"].get("name", ""),
         "sub_genre": sub_genre.get("code") or None,
+        "sub_genre_name": sub_genre.get("name", ""),
         "budget_code": budget.get("code", ""),
         "budget": budget.get("name", ""),
     }
@@ -240,6 +245,7 @@ def search(genre, meeting):
     出力：店のリスト。1店は次の項目を持つ
       id・name・url・photo、lat・lng、distance_m（集合駅からの直線距離、メートル）、
       genre（メインのジャンル）・sub_genre（サブのジャンル。なければ None）、
+      genre_name・sub_genre_name（それぞれの名前。サブのジャンルがなければ空）、
       budget_code・budget（"2001～3000円" のような予算の区切り）
     APIのジャンルの指定はサブのジャンルにも当たるので、メインのジャンルが違う店も入る。
     500m以内かどうかは、使う側が distance_m で分ける（APIを呼ぶのを1回にするため）。
@@ -287,6 +293,7 @@ def _pick_shops(shops, genre, codes, used_ids):
     入力：search の出力（おすすめ順）、ジャンルコード、候補にする予算コード、
           上の順位のジャンルで選んだ店の id
     出力：(選んだ3店（駅に近い順）, 段階の番号)。3店に満たなければ (None, None)
+      選んだ店は写しで、その段階の候補の中での、おすすめ順の順位 rank（1〜10）を付ける
     予算に合わない店と、上の順位のジャンルで選んだ店を外したあと、条件を次の段階の
     順に広げ、合う店が3店以上になった段階で、おすすめ順の上位10店から駅に近い3店を選ぶ。
       段階1：メインのジャンル・500m以内
@@ -302,8 +309,10 @@ def _pick_shops(shops, genre, codes, used_ids):
     for step, matches in enumerate(steps, start=1):
         matched = [s for s in candidates if matches(s)]
         if len(matched) >= SHOPS_PER_GENRE:
+            # 推薦理由に使うので、おすすめ順の順位を付ける（元の店は変えない）
+            top = [{**s, "rank": rank} for rank, s in enumerate(matched[:TOP_RECOMMENDED], start=1)]
             # sorted は、距離が同じ店どうしの順番（おすすめ順）を変えない
-            nearest = sorted(matched[:TOP_RECOMMENDED], key=lambda s: s["distance_m"])
+            nearest = sorted(top, key=lambda s: s["distance_m"])
             return nearest[:SHOPS_PER_GENRE], step
     return None, None
 
@@ -326,21 +335,36 @@ def _search_many(genres, meeting):
 
 
 def _genre_reason(votes):
-    """ジャンルの推薦理由の文を作る。例：「食べたい2人・やや食べたい1人・普通1人」
+    """ジャンルの推薦理由の文を作る。例：みんなの評価の真ん中が「やや食べたい」
 
-    票の内訳（{"2": 2, "1": 1, "0": 1} の形）を、5段階の名前で「食べたい」から順に並べる。
-    0人の段階は書かない。ジャンル名は画面の見出しに出るので入れない。
+    票の内訳（{"2": 2, "1": 1, "0": 1} の形）から、評価の真ん中（中央値。人数が偶数なら
+    低いほう）を出し、5段階の名前で書く。ジャンルの順位を決めた基準（システム設計0の
+    公平さの基準）を、そのまま文にする。票の数は結果画面に出るので入れない。
+    票がなければ空の文を返す。
     """
-    return "・".join(f"{name}{votes[grade]}人" for grade, name in GRADE_NAMES.items() if votes.get(grade))
+    grades = [int(grade) for grade, count in votes.items() for _ in range(count)]
+    if not grades:
+        return ""
+    return f"みんなの評価の真ん中が「{GRADE_NAMES[str(majority_grade(grades))]}」"
 
 
-def _shop_reason(shop):
-    """店の推薦理由の文を作る。例：「駅から160m・平均予算2001～3000円」
+def _shop_reason(shop, genre, step):
+    """店の推薦理由の文を作る。例：駅から500m以内の店で、おすすめ3位
 
-    距離は道のりではなく直線なので、徒歩の分数にはしない。
-    予算の区切りは、画面に合わせて「平均予算」と呼ぶ（12/8に決めた）。
+    入力：_pick_shops が選んだ店（rank 付き）、ジャンルコード、選んだ段階の番号
+    選んだ段階の範囲（段階1は500m以内、段階2・3は1km以内）の店の中での、おすすめ順の
+    順位を書く。駅からの距離と予算の区切りは結果画面に出るので入れない。
+    メインのジャンルが違う店（段階3で、サブのジャンルが合って選んだ店）は、前に
+    「和食も扱う居酒屋。」のように、どんな店かを付ける。
     """
-    return f"駅から{shop['distance_m']}m・平均予算{shop['budget']}"
+    area = f"{NEAR_M}m" if step == 1 else "1km"  # search は1000m以内を探す
+    reason = f"駅から{area}以内の店で、おすすめ{shop['rank']}位"
+    if shop["genre"] != genre:
+        # この変更の前に保存した検索結果には、ジャンルの名前がない
+        sub_name = shop.get("sub_genre_name") or "このジャンル"
+        main_name = shop.get("genre_name") or "別のジャンルの店"
+        reason = f"{sub_name}も扱う{main_name}。{reason}"
+    return reason
 
 
 def recommend(ranking, votes, meeting, max_budget):
@@ -349,9 +373,10 @@ def recommend(ranking, votes, meeting, max_budget):
     入力：ジャンルの順位と票の内訳（aggregate.rank_genres の出力）、
           集合駅（システム設計1.7の形）、全員の予算の上限の最小値（円）
     出力：システム設計1.7「おすすめの店」の形のリスト。ジャンルの順位の順に並べる
-      [{"genre": "G008", "votes": {"2": 2, ...}, "reason": "食べたい2人・…",
+      [{"genre": "G008", "votes": {"2": 2, ...}, "reason": "みんなの評価の真ん中が…",
         "shops": [{"name", "url", "distance_m", "budget", "photo", "reason"}, ...]}, ...]
-      店は駅に近い順。reason は推薦理由の文（ジャンルは票の内訳、店は駅からの距離と平均予算）。
+      店は駅に近い順。reason は推薦理由の文（ジャンルは評価の真ん中、店は選んだ範囲の
+      中でのおすすめ順の順位）。
     上位3ジャンルを同時に検索し、3店そろわないジャンルがあれば、次の3ジャンルを
     同時に検索して繰り下げる。試すのは6ジャンルまでで、それでもそろわなければ、
     見つかったジャンルだけを返す（0〜2個）。
@@ -367,7 +392,7 @@ def recommend(ranking, votes, meeting, max_budget):
         for genre, shops in zip(batch, _search_many(batch, meeting)):
             if isinstance(shops, HotpepperError):
                 raise shops
-            picked, _ = _pick_shops(shops, genre, codes, used_ids)
+            picked, step = _pick_shops(shops, genre, codes, used_ids)
             if picked is None:
                 continue  # 3店そろわないジャンルは出さずに、次の順位へ
             used_ids.update(s["id"] for s in picked)
@@ -376,8 +401,8 @@ def recommend(ranking, votes, meeting, max_budget):
                 "genre": genre,
                 "votes": genre_votes,
                 "reason": _genre_reason(genre_votes),
-                "shops": [{**{key: s[key] for key in SHOP_KEYS}, "reason": _shop_reason(s)}
-                          for s in picked],
+                "shops": [{**{key: s[key] for key in SHOP_KEYS},
+                           "reason": _shop_reason(s, genre, step)} for s in picked],
             })
             if len(result) == GENRES_TO_SHOW:
                 return result
@@ -435,10 +460,14 @@ if __name__ == "__main__":
         raise AssertionError("ジャンル名でエラーにならなかった")
 
     # 店を選ぶ段階を、作った店で確かめる（リストの並びは、おすすめ順のつもり）
+    test_genre_names = {"G001": "居酒屋", "G004": "和食", "G007": "中華", "G008": "焼肉・ホルモン",
+                        "G013": "ラーメン", "G014": "カフェ・スイーツ", "G017": "韓国料理"}
+
     def _shop(name, genre, distance_m, sub_genre=None, budget_code="B002"):
         budget = {"B002": "2001～3000円", "B003": "3001～4000円"}[budget_code]
         return {"id": name, "name": name, "url": f"https://example.com/{name}", "photo": "",
-                "lat": 0.0, "lng": 0.0, "genre": genre, "sub_genre": sub_genre,
+                "lat": 0.0, "lng": 0.0, "genre": genre, "genre_name": test_genre_names[genre],
+                "sub_genre": sub_genre, "sub_genre_name": test_genre_names.get(sub_genre, ""),
                 "budget_code": budget_code, "budget": budget, "distance_m": distance_m}
 
     def _names(shops):
@@ -450,6 +479,9 @@ if __name__ == "__main__":
              _shop("D", "G008", 300), _shop("E", "G008", 800)]
     picked, step = _pick_shops(shops, "G008", codes, set())
     assert step == 1 and _names(picked) == ["B", "D", "A"], (step, _names(picked))
+    # 順位は、その段階の候補（500m以内の A・B・D）の中での、おすすめ順。元の店には付けない
+    assert [s["rank"] for s in picked] == [2, 3, 1]
+    assert "rank" not in shops[0]
     # 段階2：500m以内が2店しかなければ、1000m以内に広げる
     shops = [_shop("A", "G008", 400), _shop("B", "G008", 900), _shop("C", "G008", 100),
              _shop("D", "G001", 50, "G008")]
@@ -467,14 +499,31 @@ if __name__ == "__main__":
     shops = [_shop(f"店{i}", "G008", 500 - i * 10) for i in range(1, 11)] + [_shop("店11", "G008", 10)]
     picked, step = _pick_shops(shops, "G008", codes, set())
     assert _names(picked) == ["店10", "店9", "店8"], _names(picked)
-    print("店を選ぶ段階（500m → 1000m → サブのジャンル）、予算、上位10店の確かめが通りました")
+    assert [s["rank"] for s in picked] == [10, 9, 8]
+    print("店を選ぶ段階（500m → 1000m → サブのジャンル）、予算、上位10店、おすすめ順の順位の確かめが通りました")
 
-    # 推薦理由の文：票の内訳は、渡された順ではなく「食べたい」から順に並べ、0人の段階は書かない
-    assert _genre_reason({"2": 2, "1": 1, "0": 1}) == "食べたい2人・やや食べたい1人・普通1人"
-    assert _genre_reason({"-2": 1, "2": 3}) == "食べたい3人・避けたい1人"
-    assert _genre_reason({"0": 4, "1": 0}) == "普通4人"
-    assert _shop_reason(_shop("A", "G008", 160)) == "駅から160m・平均予算2001～3000円"
-    print("推薦理由の文（票の内訳、駅からの距離と平均予算）の確かめが通りました")
+    # ジャンルの推薦理由：評価の真ん中（人数が偶数なら低いほう）を、5段階の名前で書く
+    assert _genre_reason({"2": 2, "1": 1, "0": 1}) == "みんなの評価の真ん中が「やや食べたい」"
+    assert _genre_reason({"-2": 1, "2": 3}) == "みんなの評価の真ん中が「食べたい」"
+    assert _genre_reason({"2": 2, "-2": 2}) == "みんなの評価の真ん中が「避けたい」"
+    assert _genre_reason({"0": 4, "1": 0}) == "みんなの評価の真ん中が「普通」"
+    assert _genre_reason({}) == ""
+    # 店の推薦理由：選んだ段階の範囲（段階1は500m、段階2・3は1km）の中での、おすすめ順の順位
+    near = {**_shop("A", "G008", 160), "rank": 3}
+    assert _shop_reason(near, "G008", 1) == "駅から500m以内の店で、おすすめ3位"
+    assert _shop_reason({**near, "rank": 1}, "G008", 2) == "駅から1km以内の店で、おすすめ1位"
+    # 段階3で、サブのジャンルが合って選んだ店は、どんな店かを前に付ける
+    shops = [_shop("A", "G008", 400), _shop("B", "G001", 300, "G008"), _shop("C", "G008", 900)]
+    picked, step = _pick_shops(shops, "G008", codes, set())
+    assert [_shop_reason(s, "G008", step) for s in picked] == [
+        "焼肉・ホルモンも扱う居酒屋。駅から1km以内の店で、おすすめ2位",
+        "駅から1km以内の店で、おすすめ1位",
+        "駅から1km以内の店で、おすすめ3位",
+    ], [_shop_reason(s, "G008", step) for s in picked]
+    # この変更の前に保存した検索結果（ジャンルの名前がない）でも、文を作れる
+    old = {k: v for k, v in picked[0].items() if k not in ("genre_name", "sub_genre_name")}
+    assert _shop_reason(old, "G008", 3) == "このジャンルも扱う別のジャンルの店。駅から1km以内の店で、おすすめ2位"
+    print("推薦理由の文（評価の真ん中、選んだ範囲の中でのおすすめ順の順位、別のジャンルの店）の確かめが通りました")
 
     # 推薦の流れを、search の代わりに作った店を返す関数で確かめる
     fake_ranking = ["G007", "G008", "G017", "G001", "G004", "G013", "G014"]
@@ -510,9 +559,11 @@ if __name__ == "__main__":
     assert _names(result[0]["shops"]) == ["中1", "中2", "中3"]
     assert result[0]["votes"] == {"2": 3, "-2": 1}
     # 推薦理由は、ジャンルにも店にも付く
-    assert result[0]["reason"] == "食べたい3人・避けたい1人"
-    assert result[1]["reason"] == "普通4人"
-    assert result[0]["shops"][0]["reason"] == "駅から100m・平均予算2001～3000円"
+    assert result[0]["reason"] == "みんなの評価の真ん中が「食べたい」"
+    assert result[1]["reason"] == "みんなの評価の真ん中が「普通」"
+    assert [s["reason"] for s in result[0]["shops"]] == [
+        "駅から500m以内の店で、おすすめ1位", "駅から500m以内の店で、おすすめ2位",
+        "駅から500m以内の店で、おすすめ3位"], result[0]["shops"]
     assert sorted(called) == sorted(fake_ranking[:MAX_TRIED_GENRES]), called
     assert all(set(e) == {"genre", "votes", "reason", "shops"} for e in result)
     assert all(set(s) == set(SHOP_KEYS) | {"reason"} for e in result for s in e["shops"])
@@ -547,13 +598,15 @@ if __name__ == "__main__":
     seconds = time.perf_counter() - start
     print(f"新宿・焼肉（G008）：1000m以内のおすすめ順で{len(shops)}店（{seconds:.1f}秒）")
     for shop in shops[:5]:
-        print(f"  {shop['name']}：メイン {shop['genre']}・サブ {shop['sub_genre'] or 'なし'}・"
+        print(f"  {shop['name']}：メイン {shop['genre_name']}・サブ {shop['sub_genre_name'] or 'なし'}・"
               f"{shop['distance_m']}m・{shop['budget'] or '予算の区切りなし'}")
     near = sum(1 for shop in shops if shop["distance_m"] <= NEAR_M)
     print(f"  500m以内：{near}店、いちばん遠い店：{max(s['distance_m'] for s in shops)}m")
     assert shops, "店が1つも取れなかった"
     # APIのジャンルの指定は、メインかサブのジャンルに当たる
     assert all("G008" in (s["genre"], s["sub_genre"]) for s in shops)
+    # 推薦理由に使うジャンルの名前が、APIの返事から取れている
+    assert all(s["genre_name"] for s in shops), "ジャンルの名前が取れなかった"
     # APIの距離の計算と少しずれることがあるので、少し余裕をみる
     assert all(s["distance_m"] <= 1050 for s in shops)
     assert os.path.exists(_cache_path("新宿", "G008"))
@@ -574,10 +627,12 @@ if __name__ == "__main__":
     for entry in result:
         print(f"  {entry['genre']}　{entry['reason']}")
         for s in entry["shops"]:
-            print(f"    {s['name']}：{s['reason']}")
+            print(f"    {s['name']}（駅から{s['distance_m']}m・{s['budget']}）：{s['reason']}")
     assert len(result) == GENRES_TO_SHOW
     assert all(e["reason"] == _genre_reason(votes[e["genre"]]) for e in result)
-    assert all(s["reason"] == _shop_reason(s) for e in result for s in e["shops"])
+    # 店の推薦理由は「（○○も扱う△△。）駅から500m以内か1km以内の店で、おすすめ1〜10位」の形
+    shop_reason_form = re.compile(r"(.+も扱う.+。)?駅から(500m|1km)以内の店で、おすすめ([1-9]|10)位")
+    assert all(shop_reason_form.fullmatch(s["reason"]) for e in result for s in e["shops"]), result
     assert all(len(e["shops"]) == SHOPS_PER_GENRE for e in result)
     urls = [s["url"] for e in result for s in e["shops"]]
     assert len(set(urls)) == len(urls), "同じ店が2回出ている"

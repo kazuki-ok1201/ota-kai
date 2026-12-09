@@ -24,6 +24,15 @@ def _majority_values(grades):
     return values
 
 
+def majority_grade(grades):
+    """評価のリスト（1つ以上）の真ん中（中央値）を返す。人数が偶数なら、真ん中の2つの低いほう。
+
+    マジョリティ・ジャッジメントで最初に比べる値。推薦理由の文にも使う（shop_search.py）。
+    中央値の決め方を1か所にするため、_majority_values の最初の値を返す。
+    """
+    return _majority_values(grades)[0]
+
+
 def majority_judgment(candidates):
     """候補 → 全員の評価のリスト を受け取り、順位の高い順に並べた候補のリストを返す。
 
@@ -97,6 +106,10 @@ if __name__ == "__main__":
 
     # 人数が偶数のときは、真ん中の2つの低いほうを中央値にする
     assert _majority_values([2, 2, -2, -2]) == [-2, 2, -2, 2]
+    # 評価の真ん中（推薦理由に使う）。渡す順番によらない
+    assert majority_grade([2, 2, 1, 0]) == 1
+    assert majority_grade([2, 2, -2, -2]) == -2
+    assert majority_grade([2, -2, 2, 2]) == 2
 
     # 候補は店などでもよい
     assert majority_judgment({"店A": [1, 0, 0], "店B": [2, 1, -1]}) == ["店B", "店A"]
