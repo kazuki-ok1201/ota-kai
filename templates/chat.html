@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% import "_usagi.html" as chara %}
+{% import "_steps.html" as progress %}
 {% block title %}チャット｜まんなかメシ{% endblock %}
 {% block content %}
 {{ chara.usagi_symbols() }}
+{{ progress.steps(2) }}
 <div class="chat-log">
   {% for m in messages %}
   <div class="bubble-row {{ 'from-user' if m.from == 'user' else 'from-bot' }}">

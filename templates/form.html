@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% import "_usagi.html" as chara %}
+{% import "_steps.html" as progress %}
 {% block title %}回答フォーム｜まんなかメシ{% endblock %}
 {% block content %}
 {# 対象の駅の範囲を広げたら（関東圏など）、この文言だけを直す #}
 {% set station_msg = "東京都内の駅名を入力してください" %}
 
 {{ chara.usagi_symbols() }}
+{{ progress.steps(1) }}
 <h1>{{ group_name }}</h1>
 
 {# あいさつ → 注文票（フォーム）の2段階を、1つのページの中で切り替える（URLは変えない）。

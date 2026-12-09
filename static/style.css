@@ -28,18 +28,26 @@ body {
   overflow-wrap: anywhere; /* 長い名前やURLでも画面からはみ出さないように折り返す */
 }
 
+/* ヘッダー：細く軽く（クリーム地に茶色の文字、ロゴだけテラコッタ） */
 .site-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--accent);
-  color: #fff;
+  background: #fffdf8;
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
   font-weight: bold;
-  padding: 12px 16px;
+  padding: 10px 16px;
   view-transition-name: site-header; /* ページ移動の演出で、ヘッダーだけは動かさない */
 }
 
-.logo { width: 26px; height: 26px; flex-shrink: 0; }
+.logo { width: 26px; height: 26px; flex-shrink: 0; color: var(--accent); }
+
+/* 中身が少ない画面（トップ・完了・あいさつ）は、画面の真ん中にまとめる */
+.page-centered { display: flex; flex-direction: column; min-height: calc(100svh - 110px); }
+.page-centered > .center-block { margin: auto 0; padding-bottom: 24px; }
+.js .container:has(> .order-steps:not(.is-open)) { display: flex; flex-direction: column; min-height: calc(100svh - 110px); }
+.js .order-steps:not(.is-open) { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-bottom: 24px; }
 
 /* うさぎの料理人：トップ・完了画面 */
 .hero { margin: 8px 0 4px; }
@@ -123,6 +131,52 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 .btn-choice { width: auto; margin: 0; font-weight: normal; }
 .choice input:checked + span { background: var(--accent); color: #fff; }
 .choice input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-light); }
+
+/* 回答の進み具合（_steps.html）：注文票 → 注文 → 確認 → 完了 */
+.steps {
+  display: flex;
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  counter-reset: none;
+}
+.step {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.step + .step::before { /* 前の段階とつなぐ線 */
+  content: "";
+  position: absolute;
+  top: 13px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--border);
+  z-index: 0;
+}
+.step.is-done::before, .step.is-current::before { background: var(--accent); }
+.step-num {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background: var(--bg);
+  font-weight: bold;
+}
+.step.is-done .step-num { background: var(--accent); border-color: var(--accent); color: #fff; }
+.step.is-current .step-num { border-color: var(--accent); color: var(--accent); background: #fff; }
+.step.is-current .step-name { color: var(--text); font-weight: bold; }
 
 /* 回答フォーム：あいさつ → 注文票（form.html・form.js） */
 .greeting { text-align: center; }
@@ -500,7 +554,17 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 .status.done { color: var(--accent); font-weight: bold; }
 
 /* 結果画面 */
-.station { font-size: 32px; color: var(--accent); margin: 0 0 8px; }
+.station { font-size: 36px; color: var(--accent); margin: 0 0 12px; letter-spacing: 0.05em; }
+/* 結果画面の集合駅：カードではなく、色の付いた帯にする */
+.station-banner {
+  margin: -16px -16px 8px;
+  padding: 20px 24px 16px;
+  background: var(--accent-light);
+  border-bottom: 1px solid var(--border);
+}
+.station-caption { margin: 0; font-size: 14px; color: var(--muted); }
+.station-banner .time-list { max-width: 320px; margin: 0 auto; }
+.station-banner .time-list li { border-bottom-color: #f0d9c6; }
 .time-list { list-style: none; padding: 0; margin: 0; text-align: left; }
 .time-list li { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .genre { margin-top: 24px; }
@@ -515,9 +579,27 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 }
 .votes { font-size: 14px; color: var(--muted); margin: 0 0 8px; }
 .votes span { margin-right: 8px; }
+
+/* 献立の見出しと、1位（いちおし） */
+.menu-title { margin-top: 24px; }
+.top-label {
+  display: inline-block;
+  margin: 0 0 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: bold;
+}
+.genre.is-top { margin-top: 8px; padding: 16px; border-radius: 16px; background: #fff; border: 2px solid var(--accent); }
+.genre.is-top h2 { font-size: 22px; }
+/* いちおしの1店目は、写真を大きく上に出す */
+.genre.is-top .shop:first-of-type { flex-direction: column; }
+.genre.is-top .shop:first-of-type .shop-photo { width: 100%; height: 160px; }
 .reason { font-size: 14px; margin: 4px 0; }
 .shop { display: flex; gap: 12px; color: inherit; text-decoration: none; padding: 12px; margin-bottom: 8px; }
-.shop-photo { width: 88px; height: 88px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
+.shop-photo { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
 .shop-name { font-weight: bold; margin: 0 0 4px; }
 .note {
   margin-top: 24px;
@@ -591,3 +673,23 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 /* 全画面の下：ホットペッパーのクレジット（base.html） */
 .site-footer { padding: 8px 16px 24px; text-align: center; font-size: 12px; color: var(--muted); }
 .site-footer a { color: inherit; }
+
+/* ---- 確認画面を短くする（confirm.html） ----
+   1つのカードの高さを詰める：お皿・うさぎ・吹き出しを小さく1行に、ボタンを低く。
+   送信ボタンは画面の下に固定する */
+.face-card.card { padding: 10px 12px 12px; margin-bottom: 12px; }
+.face-card .reaction { margin-bottom: 6px; gap: 6px; }
+.face-card .face-plate { width: 36px; height: 36px; font-size: 18px; }
+.face-card .face-char .usagi { width: 40px; height: 40px; }
+.face-card .face-say { padding: 4px 10px; font-size: 13px; }
+.face-card .rating-choice span { min-height: 52px; padding: 4px 2px; gap: 0; font-size: 11px; }
+.face-card .face { width: 24px; height: 24px; }
+.submit-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 0 -16px;
+  padding: 8px 16px 12px;
+  background: linear-gradient(to bottom, rgba(255, 247, 233, 0), var(--bg) 30%);
+}
+.submit-bar .btn { margin-top: 8px; box-shadow: 0 4px 12px rgba(69, 61, 51, 0.15); }

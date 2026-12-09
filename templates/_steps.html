@@ -1,0 +1,15 @@
+{# 回答の進み具合（回答フォーム・チャット・確認・完了の上に出す）。
+   使い方：steps(今の段階の番号 1〜4) #}
+{% macro steps(current) %}
+{% set names = ["注文票", "注文", "確認", "完了"] %}
+<ol class="steps" aria-label="回答の進み具合">
+  {% for name in names %}
+  {% set n = loop.index %}
+  <li class="step{% if n < current %} is-done{% elif n == current %} is-current{% endif %}"
+      {% if n == current %}aria-current="step"{% endif %}>
+    <span class="step-num" aria-hidden="true">{% if n < current %}✓{% else %}{{ n }}{% endif %}</span>
+    <span class="step-name">{{ name }}</span>
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}

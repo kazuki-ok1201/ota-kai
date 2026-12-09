@@ -23,11 +23,12 @@
       <circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="2.5"/>
       <circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.6"/>
       <path d="M16 9.5 a4 4 0 0 1 4 4 c0 3 -4 7.5 -4 7.5 s-4 -4.5 -4 -7.5 a4 4 0 0 1 4 -4 z" fill="currentColor"/>
-      <circle cx="16" cy="13.5" r="1.5" fill="var(--accent)"/>
+      <circle cx="16" cy="13.5" r="1.5" fill="#fff"/>
     </svg>
     まんなかメシ
   </header>
-  <main class="container">
+  {# main_class：画面ごとの配置（page-centered＝中身を画面の真ん中にまとめる） #}
+  <main class="container{% block main_class %}{% endblock %}">
     {% block content %}{% endblock %}
   </main>
   {# ホットペッパーグルメ Webサービスのクレジット（ご利用案内で、API を使うサイトの全画面に表示する義務。Issue #15）。

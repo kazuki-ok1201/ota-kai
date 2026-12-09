@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 {% import "_dishes.html" as dishes %}
 {% import "_usagi.html" as chara %}
+{% import "_steps.html" as progress %}
 {% block title %}確認｜まんなかメシ{% endblock %}
 {% block content %}
 {# 確認画面（案3：キャラクターの表情で5段階を表す）。送る値は rating_<ジャンルコード> に 2〜-2。
    表情はキャラクター「うさぎの料理人」（仮の絵、_usagi.html）。本番の絵ができたら _usagi.html を差し替える。
    予備案（案1：お皿を手前・奥に動かす）は confirm_plate.html #}
 {{ chara.usagi_symbols() }}
+{{ progress.steps(3) }}
 <h1>好みの確認</h1>
 <p class="lead">チャットの回答から、ジャンルごとの好みをまとめました。違っていたら、うさぎの顔をタップして直してください。</p>
 <p class="legend"><span class="badge">推定</span> は、答えていないジャンルをアプリが推定した評価です。</p>
@@ -38,7 +40,10 @@
   </details>
   {% endif %}
 
-  <button type="submit" class="btn btn-primary">この内容で送信</button>
+  {# 送信ボタンは画面の下に固定し、長い一覧の途中でも押せるようにする #}
+  <div class="submit-bar">
+    <button type="submit" class="btn btn-primary">この内容で送信</button>
+  </div>
 </form>
 {% endblock %}
 
