@@ -3,4 +3,430 @@
 担当：A 大森
 詳細設計：docs/詳細設計/A_結合とデータベース.md
 URLの一覧：docs/システム設計.md「1.3 画面とURL」
+
+動かし方：python app.py（PostgreSQL を起動し、sql/schema.sql を実行しておく）
+
+まだできていない部品（dialogue.next_turn、nlu.estimate、place.choose_meeting_station）は、
+呼んで NotImplementedError が出たら、このファイルの「仮の部品」を代わりに使う。
+担当者が部品を作れば、app.py を直さなくても本物に切り替わる。
 """
+
+import base64
+import json
+import os
+import re
+
+from flask import Flask, abort, make_response, redirect, render_template, request, url_for
+from pyngrok import ngrok
+
+import aggregate
+import db
+import dialogue
+import nlu
+import place
+import shop_search
+
+app = Flask(__name__)
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+PORT = 5001  # Mac では 5000 を AirPlay が使っているため
+
+# ngrok で公開したURL（起動時に入れる）。回答用リンクを https の完全なURLにするため
+PUBLIC_URL = ""
+
+# ジャンルの一覧（ジャンルコード → 名前）。確認画面と結果画面で使う
+with open(os.path.join(ROOT, "data", "genres.json"), encoding="utf-8") as f:
+    GENRES = [(g["code"], g["name"]) for g in json.load(f)]
+GENRE_NAMES = dict(GENRES)
+
+# 【仮】駅の一覧。D の駅グラフ（data/stations.csv）ができたら、そこから読む
+STATIONS = ["立川", "国立", "新宿", "渋谷", "新木場", "押上"]
+
+# 予算の選択肢（1人あたりの夕食の上限）。ホットペッパーの予算の区切りの境目（Issue #14）
+BUDGETS = [2000, 3000, 4000, 5000]
+
+GROUP_NAME_MAX = 30
+MEMBER_NAME_MAX = 20
+
+# ブラウザに覚えさせる期間（秒）。回答の途中でページを閉じても、続きに戻れるように
+COOKIE_DAYS = 30
+
+
+# ---------- 仮の部品（担当者の部品ができるまで使う） ----------
+
+def dummy_next_turn(state, user_input):
+    """【仮】C の dialogue.next_turn の代わり。入力をそのまま言葉として受け取り、次へ進む。"""
+    state = dict(state)
+    code = next((c for c, n in GENRES if n == user_input), None)
+    if state["step"] == "like":
+        if user_input != "なんでもいい":
+            state["like_words"] = state["like_words"] + [user_input]
+            if code:
+                state["ratings"] = dict(state["ratings"], **{code: 2})
+        state["step"] = "dislike"
+        reply = f"「{user_input}」と受け取りました。避けたいものはありますか？"
+        buttons = ["特にない", "和食", "中華", "カフェ・スイーツ"]
+    else:
+        if user_input != "特にない":
+            state["dislike_words"] = state["dislike_words"] + [user_input]
+            if code:
+                state["ratings"] = dict(state["ratings"], **{code: -2})
+        state["step"] = "confirm"
+        reply = "ありがとうございます。確認画面に進みます。"
+        buttons = []
+    return reply, buttons, state
+
+
+def first_message(step):
+    """【仮】チャットを開いたときの質問。C の返事の文面ができたら差し替える。"""
+    if step == "like":
+        return "今日は何が食べたい気分ですか？ボタンでも文章でもどうぞ", \
+               ["焼肉・ホルモン", "イタリアン・フレンチ", "中華", "ラーメン", "なんでもいい"]
+    return "避けたいものはありますか？", ["特にない", "和食", "中華", "カフェ・スイーツ"]
+
+
+def dummy_estimate(like_words, dislike_words, ratings):
+    """【仮】C の nlu.estimate の代わり。答えなかったジャンルはすべて「普通」にする。"""
+    return {code: ratings.get(code, 0) for code, _ in GENRES}
+
+
+def dummy_meeting_station(stations):
+    """【仮】D の place.choose_meeting_station の代わり。いつも新宿にする。
+    times は、最寄り駅 → 移動時間（分）。名前ごとへの変換は close で行う。"""
+    return {"station": "新宿", "lat": 35.6896, "lng": 139.7006,
+            "times": {name: 30 for name in stations}}
+
+
+def call_part(func, dummy, *args):
+    """担当者の部品を呼ぶ。まだできていなければ（NotImplementedError）仮の部品を使う。"""
+    try:
+        return func(*args)
+    except NotImplementedError:
+        return dummy(*args)
+
+
+# ---------- 共通 ----------
+
+def find_member(group_id, member_id):
+    """グループとメンバーを読む。どちらかがない、または組み合わせが違えば 404。"""
+    group = db.get_group(group_id)
+    member = db.get_member(member_id)
+    if group is None or member is None or member["group_id"] != group_id:
+        abort(404)
+    return group, member
+
+
+def member_state(member):
+    """C の部品に渡す「今の状態」。"""
+    return {key: member[key] for key in ["step", "like_words", "dislike_words", "ratings"]}
+
+
+def member_cookie(group_id):
+    """このグループでの自分のメンバー番号を覚えておく Cookie の名前。"""
+    return f"member_{group_id}"
+
+
+def next_page(member, group_id, redo=False):
+    """メンバーの進み具合から、続きの画面のURLを返す。
+    redo が True なら、回答済みの人も確認画面に戻す（締め切り前なら答えを直せる）。"""
+    if member["step"] in ["like", "dislike"]:
+        page = "chat"
+    elif member["step"] == "confirm" or redo:
+        page = "confirm"
+    else:
+        page = "done"
+    return url_for(page, group_id=group_id, member_id=member["id"])
+
+
+def go_on(member, group_id, redo=False):
+    """続きの画面へ移り、ブラウザにメンバー番号を覚えさせる。"""
+    res = make_response(redirect(next_page(member, group_id, redo)))
+    res.set_cookie(member_cookie(group_id), str(member["id"]),
+                   max_age=COOKIE_DAYS * 24 * 60 * 60, httponly=True, samesite="Lax")
+    return res
+
+
+def full_url(path):
+    """回答用リンクを、ngrok の https の完全なURLにする。"""
+    base = PUBLIC_URL or request.url_root.rstrip("/")
+    return base + path
+
+
+# ---------- ngrok 無料版への対策 ----------
+
+STATIC_DIR = os.path.join(ROOT, "static")
+
+
+def read_static(filename):
+    with open(os.path.join(STATIC_DIR, filename), encoding="utf-8") as f:
+        return f.read()
+
+
+@app.after_request
+def inline_static(res):
+    """CSS・JavaScript・QRの仮画像を、HTMLの中に埋め込んで返す。
+
+    ngrok 無料版では、スマホから開くと HTML は届くのに、/static/ の CSS などの取得が
+    ngrok の確認ページに止められて、見た目が崩れることがあった（12/10、ログで /static/ の行が出ない）。
+    HTML に埋め込めば、ページ1回の取得で全部届く。templates/・static/ のファイルは変えない。
+    """
+    if res.mimetype != "text/html" or res.direct_passthrough:
+        return res
+    html = res.get_data(as_text=True)
+
+    # <link rel="stylesheet" href="/static/style.css"> → <style>…</style>
+    html = re.sub(r'<link rel="stylesheet" href="/static/([\w.-]+\.css)">',
+                  lambda m: "<style>\n" + read_static(m.group(1)) + "\n</style>", html)
+
+    # <script src="/static/form.js" defer></script> は消して、同じ順番で </body> の直前に埋め込む
+    # （defer と同じく、ページの中身を読み終えてから動く）
+    scripts = re.findall(r'<script src="/static/([\w.-]+\.js)" defer></script>', html)
+    html = re.sub(r'\s*<script src="/static/[\w.-]+\.js" defer></script>', "", html)
+    inline = "".join("<script>\n" + read_static(name) + "\n</script>\n" for name in scripts)
+    html = html.replace("</body>", inline + "</body>", 1)
+
+    # <img src="/static/qr_dummy.svg"> → 画像の中身を data: のURLにして埋め込む
+    def svg_data(m):
+        data = base64.b64encode(read_static(m.group(1)).encode("utf-8")).decode("ascii")
+        return f'src="data:image/svg+xml;base64,{data}"'
+    html = re.sub(r'src="/static/([\w.-]+\.svg)"', svg_data, html)
+
+    res.set_data(html)
+    return res
+
+
+# ---------- 幹事トップ・グループ作成 ----------
+
+@app.route("/")
+def top():
+    return render_template("top.html")
+
+
+@app.route("/groups", methods=["POST"])
+def create_group():
+    group_name = request.form.get("group_name", "").strip()
+    if not group_name or len(group_name) > GROUP_NAME_MAX:
+        return redirect(url_for("top"))
+
+    group_id, admin_token = db.create_group(group_name)
+    # 幹事の回答フォームへ。admin を付けて、幹事だと分かるようにする
+    return redirect(url_for("answer_form", group_id=group_id, admin=admin_token))
+
+
+# ---------- 回答フォーム ----------
+
+@app.route("/g/<group_id>", methods=["GET", "POST"])
+def answer_form(group_id):
+    group = db.get_group(group_id)
+    if group is None:
+        abort(404)
+    if group["closed"]:
+        return redirect(url_for("result", group_id=group_id))
+
+    if request.method == "GET":
+        # このブラウザで回答を始めていれば、フォームを飛ばして続きへ
+        saved_id = request.cookies.get(member_cookie(group_id), "")
+        member = db.get_member(int(saved_id)) if saved_id.isdigit() else None
+        if member is not None and member["group_id"] == group_id:
+            return go_on(member, group_id)
+        return render_template("form.html", group_name=group["name"],
+                               stations=STATIONS, budgets=BUDGETS, error="")
+
+    # 画面側のチェックは外せるので、ここでも確かめる
+    name = request.form.get("name", "").strip()
+    station = request.form.get("station", "").strip()
+    budget = request.form.get("budget", "")
+
+    error = ""
+    if not name or len(name) > MEMBER_NAME_MAX:
+        error = f"名前は1〜{MEMBER_NAME_MAX}文字で入力してください"
+    elif station not in STATIONS:
+        error = "東京都内の駅名を入力してください"
+    elif not budget.isdigit() or int(budget) not in BUDGETS:
+        error = "予算を選んでください"
+
+    if error:
+        return render_template("form.html", group_name=group["name"],
+                               stations=STATIONS, budgets=BUDGETS, error=error)
+
+    is_organizer = request.args.get("admin") == group["admin_token"]
+    member_id = db.add_member(group_id, name, station, int(budget), is_organizer)
+    if member_id is None:
+        # 同じ名前の人がいる（要件定義4.3）。続きからは「続きから答える」欄で名前だけ入れて戻る
+        return render_template(
+            "form.html", group_name=group["name"], stations=STATIONS, budgets=BUDGETS,
+            error=f"「{name}」さんはすでに回答を始めています。"
+                  "続きから答えるときは、下の「続きから答える」に名前だけ入れてください")
+    return go_on(db.get_member(member_id), group_id)
+
+
+@app.route("/g/<group_id>/resume", methods=["POST"])
+def resume(group_id):
+    """名前だけで、回答の続きに戻る（別のスマホやブラウザから開いたとき）。"""
+    group = db.get_group(group_id)
+    if group is None:
+        abort(404)
+    if group["closed"]:
+        return redirect(url_for("result", group_id=group_id))
+
+    name = request.form.get("name", "").strip()
+    member = db.get_member_by_name(group_id, name) if name else None
+    if member is None:
+        return render_template("form.html", group_name=group["name"], stations=STATIONS,
+                               budgets=BUDGETS, error="その名前の回答はまだありません")
+    # 回答済みの人は確認画面に戻し、締め切り前なら答えを直せるようにする
+    return go_on(member, group_id, redo=True)
+
+
+# ---------- チャット ----------
+
+@app.route("/g/<group_id>/m/<int:member_id>/chat", methods=["GET", "POST"])
+def chat(group_id, member_id):
+    group, member = find_member(group_id, member_id)
+    if group["closed"]:
+        return redirect(url_for("result", group_id=group_id))
+    if member["step"] == "confirm":
+        return redirect(url_for("confirm", group_id=group_id, member_id=member_id))
+    if member["step"] == "done":
+        return redirect(url_for("done", group_id=group_id, member_id=member_id))
+
+    question, buttons = first_message(member["step"])
+    messages = [{"from": "bot", "text": question}]
+
+    if request.method == "POST":
+        # 文章とボタンが両方送られたら、ボタンを優先する
+        user_input = request.form.get("button") or request.form.get("text", "").strip()
+        if not user_input:
+            return redirect(url_for("chat", group_id=group_id, member_id=member_id))
+
+        reply, buttons, state = call_part(dialogue.next_turn, dummy_next_turn,
+                                          member_state(member), user_input)
+        db.save_member_state(member_id, state["step"], state["like_words"],
+                             state["dislike_words"], state["ratings"], False)
+        if state["step"] == "confirm":
+            return redirect(url_for("confirm", group_id=group_id, member_id=member_id))
+        messages += [{"from": "user", "text": user_input}, {"from": "bot", "text": reply}]
+
+    return render_template("chat.html", messages=messages, buttons=buttons,
+                           placeholder="例：焼肉かな、でも中華は無理")
+
+
+# ---------- 確認画面 ----------
+
+@app.route("/g/<group_id>/m/<int:member_id>/confirm", methods=["GET", "POST"])
+def confirm(group_id, member_id):
+    group, member = find_member(group_id, member_id)
+    if group["closed"]:
+        return redirect(url_for("result", group_id=group_id))
+
+    if request.method == "GET":
+        estimated = call_part(nlu.estimate, dummy_estimate,
+                              member["like_words"], member["dislike_words"], member["ratings"])
+        genres = [{"code": code, "name": name,
+                   "rating": estimated.get(code, 0),
+                   "estimated": code not in member["ratings"]}  # チャットで明言していなければ推定
+                  for code, name in GENRES]
+        return render_template("confirm.html", genres=genres)
+
+    # 送られた評価（rating_G008 の形）を読む。おかしな値は「普通」にする
+    ratings = {}
+    for code, _ in GENRES:
+        value = request.form.get(f"rating_{code}", "0")
+        ratings[code] = int(value) if value in ["2", "1", "0", "-1", "-2"] else 0
+
+    db.save_member_state(member_id, "done", member["like_words"],
+                         member["dislike_words"], ratings, True)
+    return redirect(url_for("done", group_id=group_id, member_id=member_id))
+
+
+# ---------- 完了画面 ----------
+
+@app.route("/g/<group_id>/m/<int:member_id>/done")
+def done(group_id, member_id):
+    group, member = find_member(group_id, member_id)
+    admin_url = url_for("admin", admin_token=group["admin_token"]) if member["is_organizer"] else ""
+    return render_template("done.html", is_organizer=member["is_organizer"], admin_url=admin_url)
+
+
+# ---------- 幹事画面・締め切り ----------
+
+@app.route("/admin/<admin_token>")
+def admin(admin_token):
+    group = db.get_group_by_admin_token(admin_token)
+    if group is None:
+        abort(404)
+    if group["closed"]:
+        return redirect(url_for("result", group_id=group["id"]))
+
+    members = db.list_members(group["id"])
+    return render_template(
+        "admin.html",
+        group_name=group["name"],
+        answer_url=full_url(url_for("answer_form", group_id=group["id"])),
+        members=[{"name": m["name"], "done": m["done"]} for m in members],
+        can_close=any(m["done"] for m in members),
+    )
+
+
+@app.route("/admin/<admin_token>/close", methods=["POST"])
+def close(admin_token):
+    group = db.get_group_by_admin_token(admin_token)
+    if group is None:
+        abort(404)
+    if group["closed"]:
+        return redirect(url_for("result", group_id=group["id"]))
+
+    answered = [m for m in db.list_members(group["id"]) if m["done"]]
+    if not answered:
+        return redirect(url_for("admin", admin_token=admin_token))
+
+    # 集合駅（D）→ ジャンルの順位（E）→ 店（E）の順に計算する
+    meeting = call_part(place.choose_meeting_station, dummy_meeting_station,
+                        [m["station"] for m in answered])
+    # D は駅ごとの移動時間を返すので、人の名前ごとに直す（1.7「集合駅」の times は名前 → 分）
+    meeting["times"] = {m["name"]: meeting["times"][m["station"]] for m in answered}
+    ranking, votes = aggregate.rank_genres([m["ratings"] for m in answered])
+    error = ""
+    try:
+        shops = shop_search.recommend(ranking, votes, meeting, min(m["budget"] for m in answered))
+    except shop_search.HotpepperError as e:
+        shops = []
+        error = str(e)
+
+    db.save_result(group["id"], {"meeting": meeting, "genres": shops, "error": error})
+    db.close_group(group["id"])
+    return redirect(url_for("result", group_id=group["id"]))
+
+
+# ---------- 結果画面 ----------
+
+@app.route("/groups/<group_id>/result")
+def result(group_id):
+    group = db.get_group(group_id)
+    if group is None:
+        abort(404)
+    saved = db.get_result(group_id)
+    if saved is None:
+        # まだ締め切られていない
+        return render_template("result.html", station="まだ締め切られていません",
+                               times=[], genres=[], note="")
+
+    meeting = saved["meeting"]
+    # 画面に渡す形に変える（times は辞書 → リスト、ジャンルはコード → 名前）
+    times = [{"name": name, "minutes": minutes} for name, minutes in meeting["times"].items()]
+    genres = [{"name": GENRE_NAMES.get(g["genre"], g["genre"]), "votes": g["votes"],
+               "reason": g["reason"], "shops": g["shops"]} for g in saved["genres"]]
+    note = list(shop_search.NOTES)
+    if saved["error"]:
+        note.insert(0, "お店を検索できませんでした：" + saved["error"])
+    return render_template("result.html", station=meeting["station"],
+                           times=times, genres=genres, note=note)
+
+
+if __name__ == "__main__":
+    # ngrok トンネルを開く（授業のノートブックと同じ）
+    PUBLIC_URL = ngrok.connect(PORT).public_url
+    print(f"ngrokで公開されたURL: {PUBLIC_URL}")
+
+    # ngrok で公開するので debug は付けない
+    app.run(port=PORT)
