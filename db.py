@@ -145,6 +145,22 @@ def get_member(member_id):
     return member_to_dict(row)
 
 
+def get_member_by_name(group_id, name):
+    """グループと名前から、そのメンバーの状態を読む。なければ None。"""
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        'SELECT ' + ', '.join(MEMBER_COLUMNS) + ' FROM members WHERE group_id = %s AND name = %s',
+        (group_id, name)
+    )
+    row = cur.fetchone()
+    cur.close()
+    conn.close()
+    if row is None:
+        return None
+    return member_to_dict(row)
+
+
 def save_member_state(member_id, step, like_words, dislike_words, ratings, done):
     """チャットの進み具合、言葉、評価を保存する。"""
     conn = get_db_connection()

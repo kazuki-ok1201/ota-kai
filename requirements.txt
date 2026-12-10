@@ -3,5 +3,8 @@ Flask
 requests
 numpy
 wikipedia2vec
-# PostgreSQLにつなぐライブラリ（14_web_application のノートブックに合わせて書く）
+# PostgreSQLにつなぐライブラリ（14_web_application のノートブックと同じ psycopg2。Mac では組み立て済みの psycopg2-binary を入れる）
+psycopg2-binary
+# ngrok を Python から動かすライブラリ（14_web_application のノートブックと同じ）
+pyngrok
 # MeCabをPythonから使うライブラリ（15_morphological_analysis のノートブックに合わせて書く）
