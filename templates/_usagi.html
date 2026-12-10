@@ -1,0 +1,77 @@
+{# キャラクター「うさぎの料理人」（仮の絵）。5段階の評価に合わせた5つの表情。
+   使い方：ページに1回 usagi_symbols() を書き、表情を出す場所で usagi(値, "クラス名") を書く。
+   顔の土台（耳・頭・コック帽・ほっぺ）は共通で、目と口だけを段階ごとに変える。
+   本番の絵ができたら、このファイルだけを差し替える #}
+
+{# 評価の値（2〜-2）→ 表情のID #}
+{% macro usagi_id(level) -%}
+usagi-{{ "p" ~ level if level | int >= 0 else "m" ~ (level | int | abs) }}
+{%- endmacro %}
+
+{% macro usagi(level, cls="") -%}
+<svg class="usagi {{ cls }}" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="#{{ usagi_id(level) }}"/></svg>
+{%- endmacro %}
+
+{% macro usagi_symbols() %}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <g id="usagi-base" stroke="#453d33" stroke-width="2" stroke-linejoin="round">
+      {# 耳（コック帽の左右から出す） #}
+      <g transform="rotate(-22 18 24)">
+        <ellipse cx="18" cy="16" rx="5.5" ry="13" fill="#fff"/>
+        <ellipse cx="18" cy="17" rx="2.5" ry="8.5" fill="#f6c1c1" stroke="none"/>
+      </g>
+      <g transform="rotate(22 46 24)">
+        <ellipse cx="46" cy="16" rx="5.5" ry="13" fill="#fff"/>
+        <ellipse cx="46" cy="17" rx="2.5" ry="8.5" fill="#f6c1c1" stroke="none"/>
+      </g>
+      {# 頭 #}
+      <circle cx="32" cy="41" r="18" fill="#fff"/>
+      {# コック帽 #}
+      <path d="M22 25 v-6 a6 6 0 0 1 4 -10 a7 7 0 0 1 12 0 a6 6 0 0 1 4 10 v6 z" fill="#fff"/>
+      <line x1="22" y1="21" x2="42" y2="21"/>
+      {# ほっぺ #}
+      <circle cx="21" cy="47" r="3" fill="#f6c1c1" stroke="none"/>
+      <circle cx="43" cy="47" r="3" fill="#f6c1c1" stroke="none"/>
+    </g>
+  </defs>
+  {# 食べたい：目を細めて、口を大きく開けて笑う #}
+  <symbol id="usagi-p2" viewBox="0 0 64 64">
+    <use href="#usagi-base"/>
+    <g stroke="#453d33" stroke-width="2" stroke-linecap="round" fill="none">
+      <path d="M23 41 q3 -4 6 0"/><path d="M35 41 q3 -4 6 0"/>
+    </g>
+    <path d="M27 46 q5 8 10 0 z" fill="#8f3b2a" stroke="#453d33" stroke-width="1.5" stroke-linejoin="round"/>
+  </symbol>
+  {# やや食べたい：にっこり #}
+  <symbol id="usagi-p1" viewBox="0 0 64 64">
+    <use href="#usagi-base"/>
+    <circle cx="26" cy="40" r="2.2" fill="#453d33"/><circle cx="38" cy="40" r="2.2" fill="#453d33"/>
+    <path d="M28 47 q4 4 8 0" stroke="#453d33" stroke-width="2" stroke-linecap="round" fill="none"/>
+  </symbol>
+  {# 普通：まっすぐな口 #}
+  <symbol id="usagi-p0" viewBox="0 0 64 64">
+    <use href="#usagi-base"/>
+    <circle cx="26" cy="40" r="2.2" fill="#453d33"/><circle cx="38" cy="40" r="2.2" fill="#453d33"/>
+    <path d="M28 48 h8" stroke="#453d33" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  {# やや避けたい：困り眉と、への字の口 #}
+  <symbol id="usagi-m1" viewBox="0 0 64 64">
+    <use href="#usagi-base"/>
+    <circle cx="26" cy="41" r="2.2" fill="#453d33"/><circle cx="38" cy="41" r="2.2" fill="#453d33"/>
+    <g stroke="#453d33" stroke-width="2" stroke-linecap="round" fill="none">
+      <path d="M22 36 l6 -2"/><path d="M42 36 l-6 -2"/>
+      <path d="M28 50 q4 -3 8 0"/>
+    </g>
+  </symbol>
+  {# 避けたい：ぎゅっとつぶった目と、汗 #}
+  <symbol id="usagi-m2" viewBox="0 0 64 64">
+    <use href="#usagi-base"/>
+    <g stroke="#453d33" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M23 38 l5 2.5 l-5 2.5"/><path d="M41 38 l-5 2.5 l5 2.5"/>
+      <path d="M28 51 q4 -5 8 0"/>
+    </g>
+    <path d="M49 30 q3 4 0 6 q-3 -2 0 -6 z" fill="#74c0fc" stroke="#453d33" stroke-width="1"/>
+  </symbol>
+</svg>
+{% endmacro %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% import "_dishes.html" as dishes %}
+{% block title %}確認｜まんなかメシ{% endblock %}
+{% block content %}
+{# 確認画面の予備案（案1：お皿をテーブルの手前・奥に動かす）。今は B_preview.py からだけ表示する。
+   受け取る値・送る値は confirm.html と同じ（rating_<ジャンルコード> に 2〜-2） #}
+<h1>好みの確認</h1>
+<p class="lead">チャットの回答から、ジャンルごとのお皿をテーブルに並べました。食べたいものは手前に、避けたいものは奥へ動かしてください。</p>
+<p class="legend"><span class="badge">仮置き</span> 点線のお皿は、答えていないジャンルをアプリが推定して置いたものです。</p>
+
+{# 左から右へ：奥（避けたい）→ 手前（食べたい）。送る値は rating_<ジャンルコード> に 2〜-2 #}
+{% set levels = [(-2, "避けたい"), (-1, "やや避けたい"), (0, "普通"), (1, "やや食べたい"), (2, "食べたい")] %}
+
+<form method="post">
+  {% for g in genres %}
+  <fieldset class="card rating plate-card{% if g.estimated %} is-estimated{% endif %}">
+    <legend class="rating-title">
+      {{ g.name }}
+      {% if g.estimated %}<span class="badge">仮置き</span>{% endif %}
+    </legend>
+    <div class="mat">
+      {# テーブルの上を動くお皿（飾り）。位置と見た目は、選ばれた段階に合わせて style.css が決める #}
+      <span class="plate" aria-hidden="true"><span class="dish">{{ dishes.DISHES.get(g.code, dishes.DEFAULT_DISH) }}</span></span>
+      <div class="rating-row">
+        {% for value, label in levels %}
+        <label class="rating-choice level{{ value }}">
+          <input type="radio" name="rating_{{ g.code }}" value="{{ value }}"
+                 {% if g.rating | int == value %}checked{% endif %}>
+          <span><i class="spot" aria-hidden="true"></i>{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    <p class="mat-axis" aria-hidden="true"><span>← 奥へ下げる</span><span>手前に寄せる →</span></p>
+  </fieldset>
+  {% endfor %}
+  <button type="submit" class="btn btn-primary">この内容で送信</button>
+</form>
+{% endblock %}

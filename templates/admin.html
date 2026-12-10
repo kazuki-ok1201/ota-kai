@@ -1,33 +1,39 @@
 {% extends "base.html" %}
+{% import "_usagi.html" as chara %}
 {% block title %}幹事画面｜まんなかメシ{% endblock %}
 {% block content %}
+{{ chara.usagi_symbols() }}
 <h1>{{ group_name }}</h1>
 
 <section class="card center">
   <h2>回答用リンク</h2>
-  <p>このリンクかQRコードをメンバーに共有してください。</p>
+  <p>メンバーに共有してください。</p>
   {# QRコードは仮のダミー画像。作り方は最後に決める #}
   <img src="{{ url_for('static', filename='qr_dummy.svg') }}" alt="回答用リンクのQRコード（仮）" class="qr">
   <p class="link-box"><a href="{{ answer_url }}">{{ answer_url }}</a></p>
 </section>
 
+{# 回答状況を「食卓」で見せる。回答した人の席にはお皿が置かれる。
+   見せるのは名前と回答済みかどうかだけ（好き嫌いはほかの人に見せない。デザイン案の決定） #}
 <section class="card">
-  <h2>回答状況（{{ members | selectattr("done") | list | length }} / {{ members | length }}人）</h2>
+  <h2>みんなの食卓（回答 {{ members | selectattr("done") | list | length }} / {{ members | length }}人）</h2>
   {% if members %}
-  <ul class="member-list">
+  <ul class="member-list dining-table">
     {% for m in members %}
-    <li>
-      <span>{{ m.name }}</span>
+    <li class="seat{% if m.done %} is-done{% endif %}">
+      <span class="seat-plate" aria-hidden="true"></span>
+      <span class="seat-name">{{ m.name }}</span>
       {% if m.done %}<span class="status done">回答済み</span>{% else %}<span class="status">回答中</span>{% endif %}
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="muted">まだ誰も回答していません。</p>
+  <p class="muted">まだ誰も席についていません。回答用リンクを共有してください。</p>
   {% endif %}
 </section>
 
-<form action="{{ request.path.rstrip('/') }}/close" method="post">
+{# data-cooking：送信したら「献立を考えています」を重ねて出す（form.js）。結果が出るまで最大5秒ほどかかるため #}
+<form action="{{ request.path.rstrip('/') }}/close" method="post" data-cooking>
   {% if can_close %}
   <button type="submit" class="btn btn-primary" onclick="return confirm('締め切って結果を出しますか？')">締め切って結果を出す</button>
   {% else %}
@@ -35,4 +41,13 @@
   <p class="field-hint">回答した人が1人以上になると締め切れます。</p>
   {% endif %}
 </form>
+
+<div class="cooking" data-cooking-overlay hidden role="status" aria-live="polite">
+  <div class="cooking-box">
+    {{ chara.usagi(1, "cooking-chara") }}
+    <p class="cooking-steam" aria-hidden="true">∿ ∿ ∿</p>
+    <p><b>献立を考えています…</b></p>
+    <p class="muted">集まりやすい駅と、みんなが「いいね」と言えるお店を探しています</p>
+  </div>
+</div>
 {% endblock %}

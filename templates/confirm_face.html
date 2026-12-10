@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "_dishes.html" as dishes %}
+{% block title %}確認｜まんなかメシ{% endblock %}
+{% block content %}
+{# 確認画面の予備案（案3：キャラクターの表情）。今は B_preview.py からだけ表示する。
+   受け取る値・送る値は confirm.html と同じ（rating_<ジャンルコード> に 2〜-2）。
+   表情と吹き出しは仮で絵文字。キャラクターの絵ができたら差し替える #}
+<h1>好みの確認</h1>
+<p class="lead">チャットの回答から、ジャンルごとの好みをまとめました。違っていたら、顔をタップして直してください。</p>
+<p class="legend"><span class="badge">推定</span> は、答えていないジャンルをアプリが推定した評価です。</p>
+
+{% set levels = [
+  (-2, "避けたい", "🙅", "それはパスで！"),
+  (-1, "やや避けたい", "😟", "ちょっと気分じゃないかも"),
+  (0, "普通", "😐", "どっちでもいいよ"),
+  (1, "やや食べたい", "😊", "けっこう好き！"),
+  (2, "食べたい", "🤩", "それ食べたい！"),
+] %}
+
+<form method="post">
+  {% for g in genres %}
+  <fieldset class="card rating face-card{% if g.estimated %} is-estimated{% endif %}">
+    <legend class="rating-title">
+      {{ g.name }}
+      {% if g.estimated %}<span class="badge">推定</span>{% endif %}
+    </legend>
+    {# 反応（飾り）：お皿と、選んだ段階の表情・ひとこと #}
+    <div class="reaction" aria-hidden="true">
+      <span class="face-plate">{{ dishes.DISHES.get(g.code, dishes.DEFAULT_DISH) }}</span>
+      <span class="face-char">
+        {% for value, label, face, line in levels %}<span class="lv{{ value }}">{{ face }}</span>{% endfor %}
+      </span>
+      <span class="face-say">
+        {% for value, label, face, line in levels %}<span class="lv{{ value }}">{{ line }}</span>{% endfor %}
+      </span>
+    </div>
+    <div class="rating-row">
+      {% for value, label, face, line in levels %}
+      <label class="rating-choice level{{ value }}">
+        <input type="radio" name="rating_{{ g.code }}" value="{{ value }}"
+               {% if g.rating | int == value %}checked{% endif %}>
+        <span><b class="face" aria-hidden="true">{{ face }}</b>{{ label }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% endfor %}
+  <button type="submit" class="btn btn-primary">この内容で送信</button>
+</form>
+{% endblock %}

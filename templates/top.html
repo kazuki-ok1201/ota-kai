@@ -1,10 +1,18 @@
 {% extends "base.html" %}
+{% import "_usagi.html" as chara %}
 {% block title %}グループを作る｜まんなかメシ{% endblock %}
+{% block main_class %} page-centered{% endblock %}
 {% block content %}
+{{ chara.usagi_symbols() }}
+<div class="center-block">
+<div class="hero center">
+  {{ chara.usagi(2, "hero-chara") }}
+  <p class="hero-catch">みんなの好みを、ひとつのごちそうに。</p>
+</div>
 <h1>グループを作る</h1>
-<p class="lead">みんなの好みと最寄り駅から、集まりやすい駅とお店を探します。</p>
+<p class="lead">うさぎの料理人が、みんなの好みと最寄り駅から、集まりやすい駅とお店を考えます。</p>
 
-<form action="/groups" method="post" class="card">
+<form action="/groups" method="post">
   <label for="group_name" class="label">グループ名</label>
   {# pattern：空白だけの名前は受け付けない。長さの上限は30文字 #}
   <input type="text" id="group_name" name="group_name" class="input"
@@ -14,4 +22,5 @@
   <p id="group-name-error" class="error" hidden></p>
   <button type="submit" class="btn btn-primary">作成する</button>
 </form>
+</div>
 {% endblock %}
