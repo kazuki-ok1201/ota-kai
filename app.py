@@ -16,7 +16,7 @@ import json
 import os
 import re
 
-from flask import Flask, abort, make_response, redirect, render_template, request, url_for
+from flask import Flask, abort, jsonify, make_response, redirect, render_template, request, url_for
 from pyngrok import ngrok
 
 import aggregate
@@ -162,9 +162,28 @@ def read_static(filename):
         return f.read()
 
 
+IMAGE_TYPES = {"png": "image/png", "svg": "image/svg+xml", "jpg": "image/jpeg", "jpeg": "image/jpeg"}
+
+
+def image_data_url(path):
+    """static/ の画像を、data: のURL（画像の中身をそのまま書いたURL）にする。"""
+    with open(os.path.join(STATIC_DIR, path), "rb") as f:
+        data = base64.b64encode(f.read()).decode("ascii")
+    return f"data:{IMAGE_TYPES[path.rsplit('.', 1)[1].lower()]};base64,{data}"
+
+
+def image_size(path):
+    """画像の縦横（PNG は先頭のヘッダから読む。それ以外は正方形とみなす）。縦横比を保つために使う。"""
+    if path.lower().endswith(".png"):
+        with open(os.path.join(STATIC_DIR, path), "rb") as f:
+            head = f.read(24)
+        return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+    return 1, 1
+
+
 @app.after_request
 def inline_static(res):
-    """CSS・JavaScript・QRの仮画像を、HTMLの中に埋め込んで返す。
+    """CSS・JavaScript・画像を、HTMLの中に埋め込んで返す。
 
     ngrok 無料版では、スマホから開くと HTML は届くのに、/static/ の CSS などの取得が
     ngrok の確認ページに止められて、見た目が崩れることがあった（12/10、ログで /static/ の行が出ない）。
@@ -185,11 +204,22 @@ def inline_static(res):
     inline = "".join("<script>\n" + read_static(name) + "\n</script>\n" for name in scripts)
     html = html.replace("</body>", inline + "</body>", 1)
 
-    # <img src="/static/qr_dummy.svg"> → 画像の中身を data: のURLにして埋め込む
-    def svg_data(m):
-        data = base64.b64encode(read_static(m.group(1)).encode("utf-8")).decode("ascii")
-        return f'src="data:image/svg+xml;base64,{data}"'
-    html = re.sub(r'src="/static/([\w.-]+\.svg)"', svg_data, html)
+    # 画像（<img src="/static/…">）は、同じ画像が何度も出る（確認画面の表情は約90個）ので、
+    # 1つの画像につき1回だけ CSS の変数に埋め込み、<img> はその変数を背景として見せる
+    images = []
+    def image_tag(m):
+        path = m.group(2)
+        if path not in images:
+            images.append(path)
+        width, height = image_size(path)
+        placeholder = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' "
+                       f"viewBox='0 0 {width} {height}'%3E%3C/svg%3E")
+        return (f'<img{m.group(1)} src="{placeholder}" '
+                f'style="background: var(--img-{images.index(path)}) center / contain no-repeat"')
+    html = re.sub(r'<img\b([^>]*?)\ssrc="/static/([\w./-]+\.(?:png|svg|jpg|jpeg))"', image_tag, html)
+    if images:
+        css = "".join(f'--img-{i}: url("{image_data_url(path)}");' for i, path in enumerate(images))
+        html = html.replace("</head>", f"<style>:root {{ {css} }}</style>\n</head>", 1)
 
     res.set_data(html)
     return res
@@ -344,8 +374,28 @@ def confirm(group_id, member_id):
 @app.route("/g/<group_id>/m/<int:member_id>/done")
 def done(group_id, member_id):
     group, member = find_member(group_id, member_id)
+    if group["closed"]:
+        return redirect(url_for("result", group_id=group_id))
     admin_url = url_for("admin", admin_token=group["admin_token"]) if member["is_organizer"] else ""
-    return render_template("done.html", is_organizer=member["is_organizer"], admin_url=admin_url)
+    # みんなの回答状況（幹事画面と同じ形）。B の「みんなの食卓」に使う
+    members = [{"name": m["name"], "done": m["done"]} for m in db.list_members(group_id)]
+    return render_template("done.html", is_organizer=member["is_organizer"],
+                           admin_url=admin_url, members=members,
+                           status_url=url_for("status", group_id=group_id),
+                           result_url=url_for("result", group_id=group_id))
+
+
+@app.route("/g/<group_id>/status")
+def status(group_id):
+    """グループの今の状況を返す（static/live.js が5秒ごとに見に来る）。
+    人数が変わったら画面を読み込み直し、締め切られたら結果画面へ移るのに使う。"""
+    group = db.get_group(group_id)
+    if group is None:
+        abort(404)
+    members = db.list_members(group_id)
+    return jsonify(closed=group["closed"],
+                   answered=sum(1 for m in members if m["done"]),
+                   total=len(members))
 
 
 # ---------- 幹事画面・締め切り ----------
@@ -365,6 +415,8 @@ def admin(admin_token):
         answer_url=full_url(url_for("answer_form", group_id=group["id"])),
         members=[{"name": m["name"], "done": m["done"]} for m in members],
         can_close=any(m["done"] for m in members),
+        status_url=url_for("status", group_id=group["id"]),
+        result_url=url_for("result", group_id=group["id"]),
     )
 
 
