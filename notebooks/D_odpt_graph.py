@@ -25,7 +25,17 @@ OPERATORS = {
                    "Chiyoda", "Yurakucho", "Hanzomon", "Namboku", "Fukutoshin"],
 }
 LIMIT = 1000  # ODPTが1回で返す件数の上限
-
+# 集合駅の候補（メトロ・都営で2路線以上が乗り入れる駅から、新木場・千川・南千住・清澄白河・代々木上原を除いた80駅）
+CANDIDATES = {
+    "東京", "新宿", "渋谷", "池袋", "新橋", "上野", "大手町", "飯田橋", "秋葉原", "北千住",
+    "市ケ谷", "神田", "浅草", "四ツ谷", "恵比寿", "西日暮里", "押上", "練馬", "表参道", "青山一丁目",
+    "銀座", "日本橋", "霞ケ関", "新宿三丁目", "日比谷", "九段下", "永田町", "神保町", "御茶ノ水", "荻窪",
+    "中野", "高田馬場", "有楽町", "錦糸町", "五反田", "代々木", "目黒", "赤坂見附", "溜池山王", "三越前",
+    "後楽園", "本郷三丁目", "国会議事堂前", "中野坂上", "六本木", "東銀座", "茅場町", "人形町", "門前仲町", "明治神宮前",
+    "要町", "月島", "住吉", "麻布十番", "東新宿", "三田", "大門", "蔵前", "春日", "森下",
+    "小竹向原", "中目黒", "八丁堀", "綾瀬", "町屋", "豊洲", "駒込", "王子", "赤羽岩淵", "中延",
+    "泉岳寺", "浅草橋", "水道橋", "巣鴨", "新御徒町", "両国", "汐留", "東中野", "中井", "豊島園",
+}
 
 def read_env(path=".env"):
     """.env を読んで、環境変数に入れる（ライブラリを使わない簡単な読み方）。"""
@@ -135,12 +145,18 @@ def main(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "stations.csv"), "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["駅名", "緯度", "経度"])
+        w.writerow(["駅名", "緯度", "経度", "候補"])
         for name, pts in sorted(by_name.items()):
             w.writerow([name,
                         round(sum(p[0] for p in pts) / len(pts), 6),
-                        round(sum(p[1] for p in pts) / len(pts), 6)])
+                        round(sum(p[1] for p in pts) / len(pts), 6),
+                        1 if name in CANDIDATES else 0])
 
+    # 候補の駅名が駅の一覧にあるか確かめる（表記の違いに気づくため）
+    not_found = CANDIDATES - set(by_name)
+    print(f"候補の駅：{len(CANDIDATES) - len(not_found)} 駅")
+    for name in sorted(not_found):
+        print("  駅の一覧にない候補：", name)
     with open(os.path.join(out_dir, "edges.csv"), "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["駅", "駅", "所要時間", "路線"])
