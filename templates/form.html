@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% import "_usagi.html" as chara %}
+{% import "_pomu.html" as pomu %}
 {% import "_steps.html" as progress %}
-{% block title %}回答フォーム｜まんなかメシ{% endblock %}
+{% block title %}回答フォーム｜ごちまる{% endblock %}
+{% block header_class %} is-large{% endblock %}
 {% block content %}
 {# 対象の駅の範囲を広げたら（関東圏など）、この文言だけを直す #}
 {% set station_msg = "東京都内の駅名を入力してください" %}
 
-{{ chara.usagi_symbols() }}
 {{ progress.steps(1) }}
 <h1>{{ group_name }}</h1>
 
@@ -15,9 +15,9 @@
    JavaScript が動かないときや、入力エラーで戻ってきたとき（error あり）は、最初からフォームも見せる #}
 <div class="order-steps{% if error %} is-open{% endif %}" data-order-steps>
 <section class="greeting" aria-labelledby="greeting-title">
-  {{ chara.usagi(2, "greeting-chara") }}
+  {{ pomu.pomu("greeting", "greeting-chara") }}
   <div class="greeting-say">
-    <p id="greeting-title"><b>いらっしゃい！</b></p>
+    <p id="greeting-title"><b>いらっしゃい。</b></p>
     <p>ぼくはこのお店の料理人。みんなの好みを聞いて、ぴったりのお店を考えるよ。</p>
     <p>まずは注文票を書いてね。</p>
   </div>

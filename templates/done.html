@@ -1,17 +1,23 @@
 {% extends "base.html" %}
-{% import "_usagi.html" as chara %}
+{% import "_pomu.html" as pomu %}
 {% import "_steps.html" as progress %}
-{% block title %}回答完了｜まんなかメシ{% endblock %}
+{% import "_table.html" as table %}
+{% block title %}回答完了｜ごちまる{% endblock %}
 {% block main_class %} page-centered{% endblock %}
 {% block content %}
-{{ chara.usagi_symbols() }}
 {{ progress.steps(4) }}
 <div class="center-block center">
-  {{ chara.usagi(2, "done-chara") }}
+  {# 回答の完了は「注文票を読む」ポム（キャラ＿ポム.md の「注文票の確認」） #}
+  {{ pomu.pomu("order", "done-chara") }}
   <h1>回答ありがとうございました</h1>
-  <p>注文、たしかに受け取ったよ！<br>幹事が締め切ると、みんなの献立（結果）が出ます。</p>
+  <p>注文、たしかに受け取ったよ。<br>幹事が締め切ると、みんなの献立（結果）が出ます。</p>
   {% if is_organizer %}
   <a href="{{ admin_url }}" class="btn btn-primary">幹事画面へ</a>
   {% endif %}
 </div>
+{# 参加者もみんなの回答状況を見られるようにする（デザイン案 ⑤、12/10）。
+   members は app.py が渡したときだけ出す（A に相談中）。渡されなければ今までどおりの表示 #}
+{% if members is defined and members %}
+{{ table.dining_table(members) }}
+{% endif %}
 {% endblock %}

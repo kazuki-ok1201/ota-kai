@@ -1,8 +1,11 @@
 {% extends "base.html" %}
-{% block title %}結果｜まんなかメシ{% endblock %}
+{% block title %}結果｜ごちまる{% endblock %}
+{% import "_pomu.html" as pomu %}
 {% block content %}
 {# 集合駅は「食卓を置く場所」として見せる（デザイン案の決定、12/9）。「集合駅」の語も残して、何の情報かを分かるようにする #}
 <section class="station-banner center">
+  {# 推薦の完成：メニューを差し出して小さく跳ねるポム（キャラ＿ポム.md の「推薦完了」） #}
+  {{ pomu.pomu("served", "result-chara") }}
   <p class="station-caption">みんなの食卓を用意しました（集合駅）</p>
   <h1 class="station">{{ station }}</h1>
   <ul class="time-list">
@@ -42,11 +45,12 @@
     </div>
   </a>
   {% else %}
-  <p class="card muted">条件に合うお店が見つかりませんでした。</p>
+  {# 0件の文言は、ポムの口調でやわらかく（12/10） #}
+  <p class="card muted">このジャンルは、近くにお店が少ないみたい…</p>
   {% endfor %}
 </section>
 {% else %}
-<p class="card muted">条件に合うお店が見つかりませんでした。</p>
+<p class="card muted">このあたり、お店が少ないみたい…。ごめんね。</p>
 {% endfor %}
 
 {% if note %}
