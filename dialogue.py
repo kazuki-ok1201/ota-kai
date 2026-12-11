@@ -113,10 +113,69 @@ def _genre_button(user_input, step):
     return (code, side) if code else None
 
 
+def _apply_parsed(state, r):
+    """nlu.parse の結果を、状態の評価と言葉に反映する。"""
+    for code in r["like"]:
+        _set_rating(state, code, "like")
+    for code in r["dislike"]:
+        _set_rating(state, code, "dislike")
+    _add_words(state, "like", r["like_words"])
+    _add_words(state, "dislike", r["dislike_words"])
+
+
+def _ask_back(ask, step):
+    """聞き返しの文とボタン。候補のボタンの文字をジャンル名にするので、候補を状態に残さなくてよい。"""
+    suffix = DISLIKE_SUFFIX if ask["side"] == "dislike" and step == "like" else ""
+    buttons = [nlu.genre_name(c) + suffix for c in ask["candidates"]] + [NOT_LISTED_BUTTON]
+    verb = "避けたい" if ask["side"] == "dislike" else "食べたい"
+    return f"「{ask['word']}」が{verb}んですね。どのジャンルが近いですか？", buttons
+
+
+def _merge_head(reply, like_codes, dislike_codes):
+    """ボタンへの返事に、文章から読み取った結果（「受け取りました → …」）を差し込む。
+    ボタンの返事も「受け取りました → …」なら、ボタンの分と文章の分を1つの文にまとめる。"""
+    head = _received_text(like_codes, dislike_codes)
+    if not head:
+        return reply
+    if reply.startswith("受け取りました → "):
+        return head + reply.split("。", 1)[1]
+    for lead in ("了解です！", "なんでもOKですね！", "わかりました。"):
+        if reply.startswith(lead):
+            return lead + head + reply[len(lead):]
+    return head + reply
+
+
+def _button_with_text(state, button, extra):
+    """ボタンと文章が一緒に送られたとき（app.py が「ボタン\\n文章」の形で渡す）。
+
+    文章を先に読んで状態に入れてから、ボタンを押したときと同じように進める。
+    文章に聞き返しが要る言葉があれば、ボタンの答えは受け取ったうえで聞き返す。
+    """
+    step = state["step"]
+    r = nlu.parse(extra, step)
+    _apply_parsed(state, r)
+    like_codes, dislike_codes = list(r["like"]), list(r["dislike"])
+    genre = _genre_button(button, step)
+    if genre:  # ジャンル名のボタンなら、返事に文章の分と一緒に並べる
+        code, side = genre
+        codes = like_codes if side == "like" else dislike_codes
+        if code not in codes:
+            codes.insert(0, code)
+    reply, buttons, state = next_turn(state, button)
+    if r["ask"]:
+        if state["step"] == "confirm":
+            state["step"] = step  # 聞き返しに答えてもらってから確認画面へ
+        ask_text, buttons = _ask_back(r["ask"][0], state["step"])
+        head = _received_text(like_codes, dislike_codes) or f"「{button}」を受け取りました。"
+        return f"{head}{ask_text}", buttons, state
+    return _merge_head(reply, like_codes, dislike_codes), buttons, state
+
+
 def next_turn(state, user_input):
     """次の発話を決める。
 
     入力：今の状態 {"step", "like_words", "dislike_words", "ratings"}、ユーザーの入力（押したボタン、または文章）
+          ボタンと文章を一緒に送ったときは「ボタン\\n文章」の形（1行目がボタン、2行目からが文章）
     出力：（システムの返事, 表示するボタンのリスト, 更新した状態）。状態の step が "confirm" になったら確認画面へ
     """
     step = state["step"]
@@ -127,6 +186,11 @@ def next_turn(state, user_input):
         "ratings": dict(state.get("ratings") or {}),
     }
     text = (user_input or "").strip()
+    if "\n" in text:
+        button, extra = text.split("\n", 1)
+        if button.strip() and extra.strip():
+            return _button_with_text(state, button.strip(), extra.strip())
+        text = (button + extra).strip()
     phase = _phase(state)
 
     # 追加の質問（気分・主食・雰囲気）のボタン
@@ -158,21 +222,12 @@ def next_turn(state, user_input):
     r = nlu.parse(text, step)
     if step == "dislike" and r["anything"]:
         return _advance(state, "")  # 避けたいもので「特にない」などと答えた
-    for code in r["like"]:
-        _set_rating(state, code, "like")
-    for code in r["dislike"]:
-        _set_rating(state, code, "dislike")
-    _add_words(state, "like", r["like_words"])
-    _add_words(state, "dislike", r["dislike_words"])
+    _apply_parsed(state, r)
     head = _received_text(r["like"], r["dislike"])
 
     if r["ask"]:
-        # 聞き返す。候補のボタンの文字をジャンル名にするので、候補を状態に残さなくてよい
-        ask = r["ask"][0]
-        suffix = DISLIKE_SUFFIX if ask["side"] == "dislike" and step == "like" else ""
-        buttons = [nlu.genre_name(c) + suffix for c in ask["candidates"]] + [NOT_LISTED_BUTTON]
-        verb = "避けたい" if ask["side"] == "dislike" else "食べたい"
-        return f"{head}「{ask['word']}」が{verb}んですね。どのジャンルが近いですか？", buttons, state
+        ask_text, buttons = _ask_back(r["ask"][0], step)
+        return f"{head}{ask_text}", buttons, state
     if phase == "food" and r["anything"]:
         return _advance(state, "なんでもOKですね！")
     if not head:
@@ -237,6 +292,26 @@ if __name__ == "__main__":
 
     s = talk("食べたいものを聞いている途中で、避けたい側の聞き返し", ["焼肉、でもパクチーは苦手"])
     assert s["step"] == "like"
+
+    # ボタンと文章を一緒に送る（app.py が「ボタン\n文章」の形で渡す）
+    s = talk("ボタン＋文章（気分のボタンと一緒に、避けたいものを書く）",
+             ["焼肉・ホルモン", "ガッツリ\nでも韓国料理は無理", "ご飯", "ワイワイ"])
+    assert s["step"] == "confirm" and s["ratings"] == {"G008": 2, "G017": -2}
+
+    s = talk("ボタン＋文章（食べたいもののボタンと一緒に、料理を書き足す）",
+             ["中華\nあと餃子とラーメンも"] + SKIP3 + ["特にない\nでも寿司は苦手"])
+    assert s["step"] == "confirm" and s["ratings"] == {"G007": 2, "G013": 2, "G004": -2}
+
+    s = talk("ボタン＋文章（文章に聞き返しが要る言葉がある）",
+             ["ラーメン", "ガッツリ\nパクチーは苦手"])
+    assert s["step"] == "like" and any(w == nlu.extra_answer("気分", "ガッツリ") for w in s["like_words"])  # ガッツリは受け取り、聞き返しの途中
+
+    s = talk("ボタン＋文章（最後の質問で聞き返し → 答えてから確認画面へ）",
+             ["焼肉かな、でも中華は無理", nlu.SKIP_OPTION, nlu.SKIP_OPTION, "ワイワイ\nハンバーガーも食べたい", "洋食"])
+    assert s["step"] == "confirm" and s["ratings"] == {"G008": 2, "G007": -2, "G005": 2}
+
+    s = talk("ボタン＋文章（読み取れない文章は気にせず進む）", ["ラーメン\nよろしく！"])
+    assert s["ratings"] == {"G013": 2} and _phase(s) == "気分"
 
     # 開き直したときの質問（current_question）
     mid = {"step": "like", "like_words": ["焼肉", FOOD_DONE, nlu.extra_answer("気分", "ガッツリ")],
