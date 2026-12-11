@@ -108,12 +108,28 @@ def load(model_path=MODEL_PATH):
             _genre_vecs[g["code"]] = np.mean(vecs, axis=0)
 
 
+def _ensure_loaded():
+    """まだ読み込んでいなければ読み込む。app.py が load() を呼ばなくても、最初に使うときに読み込まれる。"""
+    if _tagger is None:
+        load()
+
+
 def genre_name(code):
     """ジャンルコードからジャンル名を返す。"""
+    _ensure_loaded()
     for g in _genres:
         if g["code"] == code:
             return g["name"]
     return code
+
+
+def genre_code(name):
+    """ジャンル名からジャンルコードを返す。なければ None。"""
+    _ensure_loaded()
+    for g in _genres:
+        if g["name"] == name:
+            return g["code"]
+    return None
 
 
 def _word_vector(text):
@@ -162,25 +178,41 @@ def _find_dish_words(chunk, tokens):
     （MeCabの区切りの位置と、見つけた言葉の始まりと終わりがそろっているものだけ使う）。
     見つけた言葉のリスト（文章に出てきた順）と、見つけた部分を空白にした文章を返す。
     """
-    bounds = {0}
-    pos = 0
-    for surface, _, _ in tokens:
-        pos += len(surface)
-        bounds.add(pos)
-    check_bounds = pos == len(chunk)  # MeCabが文字を落とした場合は、区切りの確認をしない
-
     rest = chunk
     found = []
     for word in _dish_words:
         start = 0
         while (i := rest.find(word, start)) != -1:
             j = i + len(word)
-            if not check_bounds or (i in bounds and j in bounds):
+            if _on_bounds(chunk, tokens, i, j):
                 found.append((i, word))
                 rest = rest[:i] + " " * len(word) + rest[j:]
             start = j
     found.sort()
     return [w for _, w in found], rest
+
+
+def _on_bounds(chunk, tokens, i, j):
+    """文章の i 文字目から j 文字目までが、MeCabの区切りの位置で始まり、区切りの位置で終わっているか。"""
+    bounds = {0}
+    pos = 0
+    for surface, _, _ in tokens:
+        pos += len(surface)
+        bounds.add(pos)
+    if pos != len(chunk):
+        return True  # MeCabが文字を落とした場合は、区切りの確認をしない
+    return i in bounds and j in bounds
+
+
+def _has_negation(chunk, tokens):
+    """否定表現があるか。「パスタ」の中の「パス」のように、言葉の途中に当たったものは数えない。"""
+    for neg in _negations:
+        start = 0
+        while (i := chunk.find(neg, start)) != -1:
+            if _on_bounds(chunk, tokens, i, i + len(neg)):
+                return True
+            start = i + 1
+    return False
 
 
 def _leftover_nouns(rest, tokens):
@@ -218,8 +250,7 @@ def parse(text, step):
         anything：「なんでもいい」か
         ask：聞き返しが必要な言葉 [{"word", "side"（"like" か "dislike"）, "candidates"（ジャンルコード）}, ...]
     """
-    if _tagger is None:
-        raise RuntimeError("先に nlu.load() を呼んでください")
+    _ensure_loaded()
 
     result = {"like": [], "dislike": [], "like_words": [], "dislike_words": [], "anything": False, "ask": []}
     text = _normalize(text)
@@ -228,8 +259,8 @@ def parse(text, step):
         if not chunk:
             continue
         # 否定表現があるか、「避けたいもの」を聞いているときは「避けたい」側にする
-        side = "dislike" if step == "dislike" or any(n in chunk for n in _negations) else "like"
         tokens = _tokens(chunk)
+        side = "dislike" if step == "dislike" or _has_negation(chunk, tokens) else "like"
 
         words, rest = _find_dish_words(chunk, tokens)
         for word in words:
@@ -287,6 +318,9 @@ if __name__ == "__main__":
         ("パクチーが苦手", "like", [], [], ["パクチー"], False),
         ("韓国料理とビビンバ、でも辛いのは嫌", "like", ["G017"], [], [], False),
         ("今日は電車で来た", "like", [], [], [], False),
+        ("パスタ", "like", ["G006"], [], [], False),  # 「パス」（否定）を「パスタ」の中で拾わない
+        ("中華はパスで", "like", [], ["G007"], [], False),
+        ("ラーメンは食べたくない", "like", [], ["G013"], [], False),
     ]
     ok = 0
     for text, step, like, dislike, ask_words, anything in examples:
