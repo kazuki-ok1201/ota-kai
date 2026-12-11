@@ -43,6 +43,37 @@ STOP_NOUNS = {
     "お腹", "おなか", "腹", "今日", "今夜", "夜", "昼", "系", "やつ", "の", "こと", "方",
 }
 
+# 食べたいもののあとに、ボタンで聞く追加の質問（Aの了承済み 12/11）
+# 答えは like_words に「気分:ガッツリ」の形で残す（状態を増やさず、app.py とDBを変えないため）
+# ボタンごとに、＋1するジャンルと −1するジャンル
+EXTRA_QUESTIONS = [
+    {"key": "気分", "text": "今日の気分は？", "options": {
+        "ガッツリ": (["G008", "G013", "G017", "G005", "G007"], ["G014"]),
+        "さっぱり・ヘルシー": (["G004", "G009"], ["G008", "G013"]),
+        "ピリ辛・スパイシー": (["G017", "G009", "G007", "G010"], []),
+        "甘いもの・軽め": (["G014", "G006"], ["G008", "G013"]),
+    }},
+    {"key": "主食", "text": "主食はどれがいい？", "options": {
+        "麺": (["G013", "G006", "G004", "G009"], []),
+        "ご飯": (["G004", "G007", "G017", "G005", "G008"], []),
+        "粉もの・パン": (["G016", "G006", "G014"], []),
+    }},
+    {"key": "雰囲気", "text": "どんな雰囲気で食べたい？", "options": {
+        "ワイワイ": (["G001", "G008", "G017", "G016", "G002"], []),
+        "落ち着いて・おしゃれに": (["G006", "G002", "G003", "G012", "G014"], []),
+        "新しい味に挑戦": (["G010", "G009", "G003"], []),
+    }},
+]
+SKIP_OPTION = "どれでもいい"
+MARK = ":"  # 印つきの言葉の区切り（「気分:ガッツリ」）
+
+# 推定：答えなかったジャンルの根拠を数え、＋2以上なら「やや食べたい」、−2以下なら「やや避けたい」
+# （食べたい側は、根拠が2つそろったときだけ付ける。単語ベクトルだけ、表の1つだけでは付けない）
+ESTIMATE_MIN_POINTS = 2
+# 表の −（例：「ガッツリ」の気分ならカフェ・スイーツ）は、本人が選んだ答えとはっきり逆なので、1つで「やや避けたい」にする
+TABLE_MINUS_POINTS = 2
+NEAR_GENRES_PER_WORD = 2  # 言葉1つにつき、近いジャンルの上位いくつに根拠を足すか
+
 # load() で読み込むもの
 _genres = []          # [{"code", "name", "words"}, ...]
 _dishes = {}          # 言葉 → ジャンルコードのリスト
@@ -286,13 +317,99 @@ def parse(text, step):
     return result
 
 
+def extra_answer(key, option):
+    """追加の質問の答えを、like_words に入れる印つきの言葉にする（例：「気分:ガッツリ」）。"""
+    return f"{key}{MARK}{option}"
+
+
+def _evidence(like_words, dislike_words, ratings):
+    """答えなかったジャンルごとに、根拠の点数（＋・−）と、根拠の説明を集める。
+
+    根拠は2種類：
+    - 追加の質問の答え（表で決まったジャンルに ±1）
+    - 食べたい言葉・避けたい言葉に、単語ベクトルで近いジャンル（言葉1つにつき上位2つに ±1）
+    """
+    _ensure_loaded()
+    answered = {code for code in ratings}
+    points, reasons = {}, {}
+
+    def add(code, point, reason):
+        if code in answered or code in EXCLUDED_GENRES:
+            return
+        points[code] = points.get(code, 0) + point
+        reasons.setdefault(code, []).append((point, reason))
+
+    tables = {q["key"]: q["options"] for q in EXTRA_QUESTIONS}
+    for side, words, sign in [("like", like_words, 1), ("dislike", dislike_words, -1)]:
+        for word in words:
+            # 追加の質問の答え
+            if MARK in word:
+                key, option = word.split(MARK, 1)
+                if key in tables and option in tables[key]:
+                    plus, minus = tables[key][option]
+                    for code in plus:
+                        add(code, 1, f"{key}が「{option}」")
+                    for code in minus:
+                        add(code, -TABLE_MINUS_POINTS, f"{key}が「{option}」")
+                continue
+            # 単語ベクトルで近いジャンル。ジャンル名（ボタン）なら、そのジャンルのベクトルを使う
+            own = set(_dishes.get(_normalize(word), []))
+            code = genre_code(word)
+            if code:
+                own.add(code)
+                v = _genre_vecs.get(code)
+            else:
+                v = _word_vector(word)
+            if v is None:
+                continue
+            scores = []
+            for c, gv in _genre_vecs.items():
+                if c in own or c in answered:
+                    continue
+                scores.append((c, float(np.dot(v, gv) / (np.linalg.norm(v) * np.linalg.norm(gv)))))
+            scores.sort(key=lambda x: x[1], reverse=True)
+            for c, _ in scores[:NEAR_GENRES_PER_WORD]:
+                add(c, sign, f"「{word}」が{'好き' if sign > 0 else '苦手'}")
+    return points, reasons
+
+
 def estimate(like_words, dislike_words, ratings):
     """答えなかったジャンルの好みを推定する。
 
-    入力：食べたい言葉、避けたい言葉、今の評価
-    出力：全ジャンルの5段階の評価
+    入力：食べたい言葉、避けたい言葉、今の評価（ジャンルコード → 2〜-2）
+    出力：全ジャンルの5段階の評価 {ジャンルコード: 2〜-2}
+    方法：根拠が2つ以上そろったジャンルだけ「やや食べたい（1）」「やや避けたい（-1）」にする。
+          チャットで明言された評価は動かさない
     """
-    raise NotImplementedError
+    points, _ = _evidence(like_words, dislike_words, ratings)
+    result = {}
+    for g in _genres:
+        code = g["code"]
+        if code in ratings:
+            result[code] = int(ratings[code])
+        elif points.get(code, 0) >= ESTIMATE_MIN_POINTS:
+            result[code] = 1
+        elif points.get(code, 0) <= -ESTIMATE_MIN_POINTS:
+            result[code] = -1
+        else:
+            result[code] = 0
+    return result
+
+
+def estimate_basis(like_words, dislike_words, ratings):
+    """推定で付けた評価の根拠を、画面に出せる文にして返す {ジャンルコード: "気分が「ガッツリ」・「焼肉」が好き"}。
+
+    確認画面で「なぜそう推定したか」を見せるため（Issue #29 の案B）。app.py が使うかは任意。
+    """
+    points, reasons = _evidence(like_words, dislike_words, ratings)
+    basis = {}
+    for code, p in points.items():
+        if abs(p) < ESTIMATE_MIN_POINTS:
+            continue
+        # 結果と同じ向きの根拠だけを出す（「やや食べたい」に「〜が苦手」を混ぜない）
+        same = [text for point, text in reasons[code] if (point > 0) == (p > 0)]
+        basis[code] = "・".join(dict.fromkeys(same))
+    return basis
 
 
 if __name__ == "__main__":
@@ -333,3 +450,31 @@ if __name__ == "__main__":
         for a in r["ask"]:
             print(f"    聞き返す：「{a['word']}」（{a['side']}）→ {names(a['candidates'])}")
     print(f"\n{ok}/{len(examples)} 件が期待どおり")
+
+    # 推定のお試し：何人分かの答えから、推定した評価と根拠を見る
+    print("\n===== 推定（estimate） =====")
+    people = [
+        ("焼肉好き・ガッツリ・ご飯・ワイワイ、寿司は苦手",
+         ["焼肉", extra_answer("気分", "ガッツリ"), extra_answer("主食", "ご飯"), extra_answer("雰囲気", "ワイワイ")],
+         ["寿司"], {"G008": 2, "G004": -2}),
+        ("パスタ好き・甘いもの・麺・おしゃれ",
+         ["パスタ", extra_answer("気分", "甘いもの・軽め"), extra_answer("主食", "麺"), extra_answer("雰囲気", "落ち着いて・おしゃれに")],
+         [], {"G006": 2}),
+        ("なんでもいい・さっぱり・麺・新しい味、焼肉は苦手",
+         [extra_answer("気分", "さっぱり・ヘルシー"), extra_answer("主食", "麺"), extra_answer("雰囲気", "新しい味に挑戦")],
+         ["焼肉"], {"G008": -2}),
+        ("追加の質問はすべて「どれでもいい」、ラーメン好き",
+         ["ラーメン", extra_answer("気分", SKIP_OPTION), extra_answer("主食", SKIP_OPTION), extra_answer("雰囲気", SKIP_OPTION)],
+         [], {"G013": 2}),
+    ]
+    for title, likes, dislikes, ratings in people:
+        result = estimate(likes, dislikes, ratings)
+        basis = estimate_basis(likes, dislikes, ratings)
+        assert set(result) == {g["code"] for g in _genres}
+        assert all(result[c] == v for c, v in ratings.items())  # 明言した評価は動かさない
+        print(f"■ {title}")
+        for value, label in [(1, "やや食べたい"), (-1, "やや避けたい")]:
+            for code in [c for c, v in result.items() if v == value and c not in ratings]:
+                print(f"    {label}：{genre_name(code)}（{basis.get(code, '')}）")
+        normal = sum(1 for c, v in result.items() if v == 0)
+        print(f"    普通：{normal}ジャンル")
