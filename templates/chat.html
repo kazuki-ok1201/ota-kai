@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% import "_usagi.html" as chara %}
 {% import "_steps.html" as progress %}
-{% block title %}チャット｜まんなかメシ{% endblock %}
+{% block title %}チャット｜ごちまる{% endblock %}
 {% block content %}
 {{ chara.usagi_symbols() }}
 {{ progress.steps(2) }}
 <div class="chat-log">
   {% for m in messages %}
   <div class="bubble-row {{ 'from-user' if m.from == 'user' else 'from-bot' }}">
-    {% if m.from != 'user' %}{{ chara.usagi(1, "bot-avatar") }}{% endif %}
+    {% if m.from != 'user' %}{{ chara.pomu_avatar("bot-avatar") }}{% endif %}
     <p class="bubble">{{ m.text }}</p>
   </div>
   {% endfor %}

@@ -1,0 +1,88 @@
+{# キャラクター「ポム」の全身（動くSVG）。React の部品（素材キットの PomuCharacter.jsx）の代わりに、
+   Jinja のマクロで SVG をページに直接書き、動きは style.css の「ポムの動き」で付ける（追加のライブラリなし）。
+   使い方：pomu("状態", "クラス名")。大きさはクラス名の CSS で決める。
+   状態（data-state）：
+     idle（立っている）／greeting（手を振る）／asking（話す）／listening（うなずく）／thinking（考える）／
+     order（注文票を持つ）／cooking（鍋を混ぜる・湯気）／served（メニューを持って跳ねる）
+   まばたきと呼吸は、どの状態でもする。「動きを減らす」設定の人には動きを出さない（style.css）。
+   1ページに何体出してもよいように、id ではなく class で部品を表す。
+   素材キットの紙の質感のフィルタは、スマホで重いので使わない。
+   評価の5段階の表情は、これではなく _usagi.html（画像）を使う。素材の出どころは docs/進捗/素材管理.md #}
+
+{% macro pomu(state="idle", cls="") -%}
+{%- set mouth = "open" if state == "asking"
+     else ("closed" if state in ["thinking", "error"]
+     else ("happy" if state in ["greeting", "cooking", "served"] else "smile")) -%}
+<span class="pomu {{ cls }}" data-state="{{ state }}" aria-hidden="true">
+<svg viewBox="0 0 400 400" focusable="false">
+  <ellipse cx="200" cy="348" rx="76" ry="11" fill="#E6DDD0" opacity="0.65"/>
+  <g class="pomu-root">
+    <g class="pomu-body-group">
+      <g class="pomu-feet">
+        <path d="M 142 325 C 138 342, 152 349, 170 347 C 180 346, 184 337, 181 326 Z" fill="#EADCC7" stroke="#D8C8AF" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M 219 326 C 216 337, 220 346, 230 347 C 248 349, 262 342, 258 325 Z" fill="#EADCC7" stroke="#D8C8AF" stroke-width="2.5" stroke-linejoin="round"/>
+      </g>
+      <g class="pomu-arm-left">
+        <path d="M 114 226 C 90 232, 85 261, 101 271 C 111 276, 121 267, 122 254" fill="#FFF9EA" stroke="#D8C8AF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g class="pomu-arm-right">
+        <path d="M 286 226 C 310 232, 315 261, 299 271 C 289 276, 279 267, 278 254" fill="#FFF9EA" stroke="#D8C8AF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+      <g class="pomu-body">
+        <path d="M 136 128 C 148 112, 174 108, 198 110 C 224 106, 254 114, 264 134 C 285 138, 294 159, 286 177 C 302 188, 303 216, 288 232 C 296 250, 292 276, 278 290 C 281 311, 264 328, 238 327 C 218 336, 182 336, 162 327 C 136 328, 119 311, 122 290 C 108 276, 104 250, 112 232 C 97 216, 98 188, 114 177 C 106 159, 115 138, 136 128 Z" fill="#FFF9EA" stroke="#D8C8AF" stroke-width="2.6" stroke-linejoin="round"/>
+      </g>
+      <g class="pomu-scarf">
+        <path d="M 116 254 C 154 276, 246 276, 282 252 C 284 265, 281 273, 274 278 C 236 297, 158 296, 122 277 C 117 270, 115 262, 116 254 Z" fill="#CF7959" stroke="#B66244" stroke-width="2" stroke-linejoin="round"/>
+        <g class="pomu-scarf-ends">
+          <path d="M 271 267 C 292 271, 310 282, 315 294 C 301 294, 287 288, 276 278 Z" fill="#CF7959" stroke="#B66244" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M 268 273 C 282 288, 288 303, 285 314 C 274 307, 266 294, 263 279 Z" fill="#CF7959" stroke="#B66244" stroke-width="2" stroke-linejoin="round"/>
+          <ellipse cx="268" cy="268" rx="10" ry="11" transform="rotate(-15 268 268)" fill="#CF7959" stroke="#B66244" stroke-width="2"/>
+        </g>
+      </g>
+      <g class="pomu-face">
+        <ellipse cx="144" cy="216" rx="14" ry="8" fill="#E7B3A0" opacity="0.72"/>
+        <ellipse cx="256" cy="216" rx="14" ry="8" fill="#E7B3A0" opacity="0.72"/>
+        <g class="pomu-eye-lid" style="transform-origin: 165px 197px"><ellipse cx="165" cy="197" rx="7.2" ry="10.2" fill="#554439"/></g>
+        <g class="pomu-eye-lid" style="transform-origin: 235px 197px"><ellipse cx="235" cy="197" rx="7.2" ry="10.2" fill="#554439"/></g>
+        {%- if mouth == "smile" %}
+        <path d="M 190 212 Q 200 222 210 212" fill="none" stroke="#765346" stroke-width="3" stroke-linecap="round"/>
+        {%- elif mouth == "happy" %}
+        <path d="M 188 210 Q 200 227 212 210 Z" fill="#765346" stroke="#765346" stroke-width="2" stroke-linejoin="round"/>
+        {%- elif mouth == "open" %}
+        <ellipse class="pomu-mouth-open" cx="200" cy="214" rx="5.5" ry="7" fill="#765346"/>
+        {%- else %}
+        <path d="M 193 215 Q 200 213 207 215" fill="none" stroke="#765346" stroke-width="2.8" stroke-linecap="round"/>
+        {%- endif %}
+      </g>
+      <g class="pomu-hat">
+        <path d="M 142 106 C 125 102, 121 80, 138 72 C 139 51, 165 42, 186 52 C 203 38, 232 45, 237 66 C 256 71, 256 96, 238 104 Z" fill="#FFFDF7" stroke="#D8C8AF" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M 140 103 C 170 110, 210 110, 240 101 L 242 121 C 210 130, 168 130, 138 122 Z" fill="#F5EBDD" stroke="#D8C8AF" stroke-width="2.5" stroke-linejoin="round"/>
+      </g>
+      {%- if state == "order" %}
+      <g class="prop-order">
+        <rect x="166" y="250" width="68" height="78" rx="6" transform="rotate(-4 200 289)" fill="#FFFDF7" stroke="#D8C8AF" stroke-width="2.4"/>
+        <line x1="180" y1="268" x2="218" y2="266" stroke="#CF7959" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="181" y1="282" x2="219" y2="280" stroke="#D8C8AF" stroke-width="2.2" stroke-linecap="round"/>
+        <line x1="182" y1="295" x2="214" y2="293" stroke="#D8C8AF" stroke-width="2.2" stroke-linecap="round"/>
+      </g>
+      {%- elif state == "cooking" %}
+      <g class="prop-pot">
+        <path class="steam-1" d="M 192 272 Q 186 258 195 246" fill="none" stroke="#D8C8AF" stroke-width="2.5" stroke-linecap="round"/>
+        <path class="steam-2" d="M 218 270 Q 224 256 215 244" fill="none" stroke="#D8C8AF" stroke-width="2.5" stroke-linecap="round"/>
+        <g class="pomu-spoon"><line x1="214" y1="296" x2="246" y2="252" stroke="#B68A62" stroke-width="5" stroke-linecap="round"/></g>
+        <path d="M 156 290 L 244 290 L 240 330 C 238 340, 224 344, 200 344 C 176 344, 162 340, 160 330 Z" fill="#E69A7B" stroke="#B66244" stroke-width="2.4" stroke-linejoin="round"/>
+        <ellipse cx="200" cy="290" rx="44" ry="8" fill="#F5EBDD" stroke="#B66244" stroke-width="2.4"/>
+      </g>
+      {%- elif state == "served" %}
+      <g class="prop-menu">
+        <rect x="166" y="248" width="68" height="80" rx="6" transform="rotate(4 200 288)" fill="#FFFDF7" stroke="#B68A62" stroke-width="2.4"/>
+        <text x="200" y="272" text-anchor="middle" font-size="11" font-weight="700" fill="#CF7959" transform="rotate(4 200 288)">MENU</text>
+        <line x1="180" y1="285" x2="218" y2="288" stroke="#D8C8AF" stroke-width="2.2" stroke-linecap="round"/>
+        <line x1="179" y1="298" x2="217" y2="301" stroke="#D8C8AF" stroke-width="2.2" stroke-linecap="round"/>
+      </g>
+      {%- endif %}
+    </g>
+  </g>
+</svg>
+</span>
+{%- endmacro %}

@@ -62,7 +62,16 @@ DUMMY = {
             {"code": "G004", "name": "和食", "rating": "-1", "estimated": True},
         ],
     },
-    "done": {"is_organizer": False, "admin_url": ""},
+    # done は参加者用で、みんなの食卓（members）あり。done_organizer は members が渡されないときの確認用
+    "done": {
+        "is_organizer": False,
+        "admin_url": "",
+        "members": [
+            {"name": "大森", "done": True},
+            {"name": "小出", "done": True},
+            {"name": "太田", "done": False},
+        ],
+    },
     "done_organizer": {"is_organizer": True, "admin_url": "/admin/dummy-token"},
     "admin": {
         "group_name": "ゼミの打ち上げ",

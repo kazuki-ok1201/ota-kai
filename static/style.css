@@ -1,4 +1,4 @@
-/* まんなかメシ 共通スタイル（スマホ縦画面が基本） */
+/* ごちまる 共通スタイル（スマホ縦画面が基本） */
 
 /* 配色：デザイン案（docs/進捗/デザイン案.md）の「クリーム × テラコッタ × ダークブラウン」。
    文字とボタンに使う色は、背景との明るさの差（コントラスト）が 4.5:1 以上になるように濃くしている
@@ -7,6 +7,7 @@
 :root {
   --accent: #a9512f;       /* 濃いテラコッタ。ボタン・強調・ヘッダー（白い文字と約5.4:1、背景と約5.0:1） */
   --accent-light: #fbe9dc;
+  --brand: #245243;        /* 深緑（ロゴの色）。「済んだ・決まった」の印：見出し、進み具合の済んだ段階、回答済み、集合駅（背景と約8.4:1、白い文字と約8.9:1）。押すボタンはテラコッタのまま */
   --text: #453d33;         /* ダークブラウン（背景と約10:1） */
   --muted: #6b6157;        /* 補足の文字（背景と約5.7:1） */
   --border: #e8dccb;
@@ -41,28 +42,44 @@ body {
   view-transition-name: site-header; /* ページ移動の演出で、ヘッダーだけは動かさない */
 }
 
-.logo { width: 26px; height: 26px; flex-shrink: 0; color: var(--accent); }
+/* ロゴ：「ごちまる」の四角いロゴ（logo-gochimaru-badge.png）。ふだんは 48px、トップと回答フォームは 80px で真ん中に出す */
+.logo { display: block; height: 48px; width: auto; }
+.site-header.is-large { justify-content: center; padding: 12px 16px; }
+.site-header.is-large .logo { height: 80px; }
+/* ヘッダーが高くなった分、中身を真ん中にまとめる高さを減らす */
+.site-header.is-large + main { --header-extra: 44px; }
 
 /* 中身が少ない画面（トップ・完了・あいさつ）は、画面の真ん中にまとめる */
-.page-centered { display: flex; flex-direction: column; min-height: calc(100svh - 110px); }
+.page-centered { display: flex; flex-direction: column; min-height: calc(100svh - 122px - var(--header-extra, 0px)); }
 .page-centered > .center-block { margin: auto 0; padding-bottom: 24px; }
-.js .container:has(> .order-steps:not(.is-open)) { display: flex; flex-direction: column; min-height: calc(100svh - 110px); }
+.js .container:has(> .order-steps:not(.is-open)) { display: flex; flex-direction: column; min-height: calc(100svh - 122px - var(--header-extra, 0px)); }
 .js .order-steps:not(.is-open) { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-bottom: 24px; }
 
-/* うさぎの料理人：トップ・完了画面 */
+/* キャラクター「ポム」（_usagi.html）。外側の <i class="usagi"> の大きさに合わせて絵を入れる */
+.usagi { display: inline-block; overflow: hidden; line-height: 0; flex-shrink: 0; font-style: normal; }
+.usagi > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* 小さく出す場所は、顔の部分だけを丸く切り抜いて拡大し、表情を見分けやすくする。
+   素材（400px）の x 100〜300・y 115〜315 の正方形を枠いっぱいに出す（400 ÷ 200 = 200%） */
+.face-card .face, .face-card .face-char .usagi { border-radius: 50%; background: #fff; }
+.face-card .face > img, .face-card .face-char .usagi > img {
+  width: 200%; height: 200%; max-width: none;
+  margin: -57.5% 0 0 -50%;
+}
+
+/* ポム：トップ・完了画面 */
 .hero { margin: 8px 0 4px; }
-.hero-chara { width: 112px; height: 112px; display: block; margin: 0 auto; }
+.hero-chara { width: 150px; height: 150px; display: block; margin: 0 auto; }
 .hero-catch { margin: 4px 0 0; font-weight: bold; color: var(--accent); }
-.done-chara { width: 96px; height: 96px; display: block; margin: 0 auto 4px; }
+.done-chara { width: 130px; height: 130px; display: block; margin: 0 auto 4px; }
 
 .container {
   max-width: 480px;
   margin: 0 auto;
-  padding: 16px;
+  padding: 16px 20px;
 }
 
-h1 { font-size: 22px; margin: 8px 0 12px; }
-h2 { font-size: 18px; margin: 0 0 8px; }
+h1 { font-size: 22px; margin: 8px 0 16px; color: var(--brand); }
+h2 { font-size: 16px; margin: 0 0 8px; }
 .lead { margin-top: 0; }
 .muted { color: var(--muted); font-size: 14px; margin: 0; }
 .center { text-align: center; }
@@ -73,7 +90,7 @@ h2 { font-size: 18px; margin: 0 0 8px; }
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 24px;
 }
 
 /* 入力欄：入力待ちがひと目で分かるように、フォーカス中は色付きの太い枠にする */
@@ -102,7 +119,7 @@ h2 { font-size: 18px; margin: 0 0 8px; }
   min-height: 48px;
   margin-top: 16px;
   padding: 12px;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: bold;
   text-align: center;
   text-decoration: none;
@@ -160,7 +177,8 @@ h2 { font-size: 18px; margin: 0 0 8px; }
   background: var(--border);
   z-index: 0;
 }
-.step.is-done::before, .step.is-current::before { background: var(--accent); }
+.step.is-done::before { background: var(--brand); }
+.step.is-current::before { background: var(--accent); }
 .step-num {
   position: relative;
   z-index: 1;
@@ -174,13 +192,13 @@ h2 { font-size: 18px; margin: 0 0 8px; }
   background: var(--bg);
   font-weight: bold;
 }
-.step.is-done .step-num { background: var(--accent); border-color: var(--accent); color: #fff; }
+.step.is-done .step-num { background: var(--brand); border-color: var(--brand); color: #fff; }
 .step.is-current .step-num { border-color: var(--accent); color: var(--accent); background: #fff; }
 .step.is-current .step-name { color: var(--text); font-weight: bold; }
 
 /* 回答フォーム：あいさつ → 注文票（form.html・form.js） */
 .greeting { text-align: center; }
-.greeting-chara { width: 120px; height: 120px; display: block; margin: 8px auto 0; }
+.greeting-chara { width: 150px; height: 150px; display: block; margin: 8px auto 0; }
 .greeting-say {
   position: relative;
   margin: 12px 0 0;
@@ -214,11 +232,11 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 
 /* チャット */
 .chat-log { padding-bottom: 8px; }
-/* ボットの発言の左に、うさぎの料理人の顔を出す */
+/* ボットの発言の左に、ポムの顔（チャット用の顔の素材）を出す */
 .from-bot { align-items: flex-end; gap: 6px; }
-.bot-avatar { width: 36px; height: 36px; flex-shrink: 0; }
+.bot-avatar { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; background: #fff; border: 1px solid var(--border); }
 /* 「ボタンで選ぶ」「ことばで伝える」の見出し。2つを同じくらい目立たせる */
-.input-caption { margin: 0 0 4px; font-size: 13px; font-weight: bold; color: var(--muted); }
+.input-caption { margin: 0 0 4px; font-size: 14px; font-weight: bold; color: var(--muted); }
 .choice-block { order: -1; margin-bottom: 8px; }
 .bubble-row { display: flex; margin: 8px 0; }
 .bubble-row.from-user { justify-content: flex-end; }
@@ -397,7 +415,7 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 }
 
 /* 確認画面：「あなたの好み」の見出しと、普通のジャンルをたたむ欄 */
-.section-title { font-size: 16px; margin: 16px 0 8px; }
+.section-title { font-size: 16px; margin: 24px 0 8px; color: var(--brand); }
 .more-genres { margin: 16px 0; }
 .more-genres > summary {
   display: flex;
@@ -421,10 +439,10 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 /* ---- 確認画面（案3）：キャラクターの表情（confirm.html） ----
    選んだ段階の表情とひとことを、お皿の横に出す。:has が使えないブラウザでは反応の欄を出さない */
 .face-card .rating-choice span { flex-direction: column; gap: 2px; min-height: 64px; }
-.face-card .face { width: 28px; height: 28px; transition: transform 0.2s ease; }
+.face-card .face { width: 32px; height: 32px; transition: transform 0.2s ease; }
 .face-card b.face { width: auto; height: auto; font-size: 22px; line-height: 1; font-weight: normal; } /* confirm_face.html（絵文字の版）用 */
-.face-card .rating-choice input:checked + span .face { transform: scale(1.2); }
-.face-card .rating-choice input:not(:checked) + span .face { filter: grayscale(0.7); opacity: 0.6; }
+.face-card .rating-choice input:checked + span .face { transform: scale(1.1); }
+.face-card .rating-choice input:not(:checked) + span .face { filter: grayscale(0.5); opacity: 0.8; }
 /* 選んだボタン：白い文字だと薄い色の地で読みにくいため、うすい色の地に濃い文字＋色の枠にする */
 .face-card .rating-choice input:checked + span { color: var(--text); font-weight: bold; border-width: 2px; border-style: solid; }
 .face-card .level2 input:checked + span  { background: #ffe8d9; border-color: #d9480f; }
@@ -542,32 +560,25 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 .cooking[hidden] { display: none; }
 .cooking-box { max-width: 320px; text-align: center; }
 .cooking-box p { margin: 4px 0; }
-.cooking-chara { width: 112px; height: 112px; display: block; margin: 0 auto; }
-.cooking-steam { color: var(--apricot); font-size: 20px; letter-spacing: 4px; }
-@media (prefers-reduced-motion: no-preference) {
-  .cooking-chara { animation: cooking-bob 1.2s ease-in-out infinite; }
-  .cooking-steam { animation: steam 1.6s ease-in-out infinite; }
-}
-@keyframes cooking-bob {
-  50% { transform: translateY(-6px) rotate(-3deg); }
-}
-.status.done { color: var(--accent); font-weight: bold; }
+.cooking-chara { width: 140px; height: 140px; display: block; margin: 0 auto; } /* 鍋を混ぜるポム（動きは「ポムの動き」） */
+.status.done { color: var(--brand); font-weight: bold; }
 
 /* 結果画面 */
-.station { font-size: 36px; color: var(--accent); margin: 0 0 12px; letter-spacing: 0.05em; }
+.station { font-size: 36px; color: var(--brand); margin: 0 0 12px; letter-spacing: 0.05em; }
 /* 結果画面の集合駅：カードではなく、色の付いた帯にする */
 .station-banner {
-  margin: -16px -16px 8px;
+  margin: -16px -20px 8px;
   padding: 20px 24px 16px;
   background: var(--accent-light);
   border-bottom: 1px solid var(--border);
 }
 .station-caption { margin: 0; font-size: 14px; color: var(--muted); }
+.result-chara { width: 96px; height: 96px; display: block; margin: -8px auto 0; }
 .station-banner .time-list { max-width: 320px; margin: 0 auto; }
 .station-banner .time-list li { border-bottom-color: #f0d9c6; }
 .time-list { list-style: none; padding: 0; margin: 0; text-align: left; }
 .time-list li { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border); }
-.genre { margin-top: 24px; }
+.genre { margin-top: 40px; }
 .rank {
   display: inline-block;
   background: var(--accent);
@@ -581,7 +592,7 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 .votes span { margin-right: 8px; }
 
 /* 献立の見出しと、1位（いちおし） */
-.menu-title { margin-top: 24px; }
+.menu-title { margin-top: 40px; }
 .top-label {
   display: inline-block;
   margin: 0 0 6px;
@@ -602,7 +613,7 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 .shop-photo { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
 .shop-name { font-weight: bold; margin: 0 0 4px; }
 .note {
-  margin-top: 24px;
+  margin-top: 40px;
   padding: 12px 16px;
   background: var(--accent-light);
   border-radius: 8px;
@@ -621,6 +632,67 @@ h2 { font-size: 18px; margin: 0 0 8px; }
   .choice span:hover, .btn-choice:hover:not(:disabled) { background: var(--accent-light); }
 }
 .btn:active:not(:disabled), .shop:active { transform: translateY(1px); box-shadow: none; }
+
+/* ---- ポムの動き（_pomu.html の動くSVG）----
+   素材キットの tokens/theme.css の動きを、id ではなく class に直して移した（1ページに何体出してもよいように）。
+   まばたき・呼吸・帽子とスカーフの揺れはいつも。手を振る・鍋を混ぜる・湯気・跳ねるは状態（data-state）ごと。
+   「動きを減らす」設定の人には、どれも出さない */
+.pomu { display: inline-block; line-height: 0; flex-shrink: 0; }
+.pomu > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pomu-root { transform-origin: 200px 330px; }
+.pomu-body-group { transform-origin: 200px 320px; }
+.pomu-hat { transform-origin: 185px 112px; transform: rotate(-9deg); }
+.pomu-scarf-ends { transform-origin: 266px 264px; }
+.pomu-arm-left { transform-origin: 112px 232px; }
+.pomu-arm-right { transform-origin: 288px 232px; }
+.pomu-spoon { transform-origin: 215px 292px; }
+.steam-1, .steam-2 { opacity: 0; }
+[data-state="asking"] .pomu-root { transform: rotate(5deg); }
+[data-state="thinking"] .pomu-root { transform: rotate(-5.5deg) translateY(2px); }
+[data-state="thinking"] .pomu-arm-left { transform: rotate(-22deg) translate(8px, -8px); }
+[data-state="served"] .pomu-arm-left, [data-state="order"] .pomu-arm-left { transform: rotate(15deg) translate(6px, 2px); }
+[data-state="served"] .pomu-arm-right, [data-state="order"] .pomu-arm-right { transform: rotate(-15deg) translate(-6px, 2px); }
+@media (prefers-reduced-motion: no-preference) {
+  .pomu-body-group { animation: pomu-breathe 3.6s ease-in-out infinite; }
+  .pomu-hat { animation: pomu-hat-sway 3.6s ease-in-out infinite 0.18s; }
+  .pomu-scarf-ends { animation: pomu-scarf-sway 3.2s ease-in-out infinite 0.25s; }
+  .pomu-eye-lid { animation: pomu-blink 4.8s infinite; }
+  [data-state="greeting"] .pomu-arm-right { animation: pomu-wave 0.9s ease-in-out infinite; }
+  [data-state="asking"] .pomu-mouth-open { transform-origin: 200px 212px; animation: pomu-talk 0.48s ease-in-out infinite; }
+  [data-state="listening"] .pomu-body-group { animation: pomu-nod 2.2s ease-in-out infinite; }
+  [data-state="cooking"] .pomu-arm-right, [data-state="cooking"] .pomu-spoon { animation: pomu-stir 1.4s ease-in-out infinite; }
+  [data-state="cooking"] .steam-1 { animation: pomu-steam 2.2s ease-out infinite; }
+  [data-state="cooking"] .steam-2 { animation: pomu-steam 2.2s ease-out 0.9s infinite; }
+  [data-state="served"] .pomu-root { animation: pomu-bounce 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .steam-1, .steam-2 { opacity: 0.65; } /* 動かさないときは、湯気を止まった絵として見せる */
+}
+@keyframes pomu-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.018, 0.982); } }
+@keyframes pomu-hat-sway { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(-7deg) translateY(1.5px); } }
+@keyframes pomu-scarf-sway { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(3.5deg); } }
+@keyframes pomu-blink { 0%, 46%, 50%, 96%, 100% { transform: scaleY(1); } 48%, 98% { transform: scaleY(0.08); } }
+@keyframes pomu-wave { 0%, 100% { transform: rotate(-18deg); } 50% { transform: rotate(-48deg); } }
+@keyframes pomu-nod { 0%, 100% { transform: translateY(0) rotate(0deg); } 40% { transform: translateY(5px) rotate(1.5deg); } 80% { transform: translateY(0) rotate(0deg); } }
+@keyframes pomu-talk { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.1, 0.55); } }
+@keyframes pomu-stir {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(7px, -2px) rotate(-6deg); }
+  50% { transform: translate(0, 2px) rotate(0deg); }
+  75% { transform: translate(-7px, -2px) rotate(6deg); }
+}
+@keyframes pomu-steam {
+  0% { transform: translateY(0) scale(0.85); opacity: 0; }
+  35% { opacity: 0.65; }
+  100% { transform: translateY(-24px) scale(1.15); opacity: 0; }
+}
+@keyframes pomu-bounce {
+  0% { transform: translateY(0) scale(1, 1); }
+  30% { transform: translateY(-14px) scale(0.96, 1.05); }
+  55% { transform: translateY(0) scale(1.04, 0.96); }
+  75% { transform: translateY(-5px) scale(0.99, 1.01); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
 
 /* ---- ふわっと出る動き（motion.js と対象をそろえる） ----
    JavaScript が動くとき（.js）だけ、最初は透明で少し下にずらしておき、
@@ -675,21 +747,21 @@ h2 { font-size: 18px; margin: 0 0 8px; }
 .site-footer a { color: inherit; }
 
 /* ---- 確認画面を短くする（confirm.html） ----
-   1つのカードの高さを詰める：お皿・うさぎ・吹き出しを小さく1行に、ボタンを低く。
+   1つのカードの高さを詰める：お皿・ポム・吹き出しを小さく1行に、ボタンを低く。
    送信ボタンは画面の下に固定する */
 .face-card.card { padding: 10px 12px 12px; margin-bottom: 12px; }
 .face-card .reaction { margin-bottom: 6px; gap: 6px; }
 .face-card .face-plate { width: 36px; height: 36px; font-size: 18px; }
 .face-card .face-char .usagi { width: 40px; height: 40px; }
-.face-card .face-say { padding: 4px 10px; font-size: 13px; }
-.face-card .rating-choice span { min-height: 52px; padding: 4px 2px; gap: 0; font-size: 11px; }
-.face-card .face { width: 24px; height: 24px; }
+.face-card .face-say { padding: 4px 10px; font-size: 14px; }
+.face-card .rating-choice span { min-height: 60px; padding: 4px 2px; gap: 0; font-size: 12px; }
+.face-card .face { width: 32px; height: 32px; }
 .submit-bar {
   position: sticky;
   bottom: 0;
   z-index: 5;
-  margin: 0 -16px;
-  padding: 8px 16px 12px;
+  margin: 0 -20px;
+  padding: 8px 20px 12px;
   background: linear-gradient(to bottom, rgba(255, 247, 233, 0), var(--bg) 30%);
 }
 .submit-bar .btn { margin-top: 8px; box-shadow: 0 4px 12px rgba(69, 61, 51, 0.15); }

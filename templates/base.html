@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}まんなかメシ{% endblock %}</title>
+  <title>{% block title %}ごちまる{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/logos/logo-gochimaru-badge.png') }}" type="image/png">
   {# JavaScript が動くときだけ「ふわっと出る」動きのために要素を隠す。
      motion.js が3秒たっても動かなければ、全部を表示する（読み込みに失敗しても画面が空にならないように） #}
   <script>
@@ -17,15 +18,10 @@
   <script src="{{ url_for('static', filename='motion.js') }}" defer></script>
 </head>
 <body>
-  <header class="site-header">
-    {# ロゴ（仮）：お皿の真ん中に、集合場所の印。「みんなのまんなか」と「お皿」を表す #}
-    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="2.5"/>
-      <circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.6"/>
-      <path d="M16 9.5 a4 4 0 0 1 4 4 c0 3 -4 7.5 -4 7.5 s-4 -4.5 -4 -7.5 a4 4 0 0 1 4 -4 z" fill="currentColor"/>
-      <circle cx="16" cy="13.5" r="1.5" fill="#fff"/>
-    </svg>
-    まんなかメシ
+  {# header_class：トップと回答フォームは「 is-large」でロゴを大きく出す（最初に見る画面なので） #}
+  <header class="site-header{% block header_class %}{% endblock %}">
+    {# ロゴ：「ごちまる」（スプーンとフォークのリース）。アプリ名は仮置き。素材の出どころは docs/進捗/素材管理.md #}
+    <img class="logo" src="{{ url_for('static', filename='img/logos/logo-gochimaru-badge.png') }}" alt="ごちまる" width="256" height="249">
   </header>
   {# main_class：画面ごとの配置（page-centered＝中身を画面の真ん中にまとめる） #}
   <main class="container{% block main_class %}{% endblock %}">

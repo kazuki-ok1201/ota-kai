@@ -1,0 +1,29 @@
+<svg viewBox="0 0 335 120" xmlns="http://www.w3.org/2000/svg"><g transform="translate(0, 0) scale(0.36)">
+  <path d="M 60 198 C 54 166, 72 128, 96 104 C 102 96, 102 82, 112 72 C 122 63, 134 66, 136 76 C 138 86, 128 98, 114 106 C 92 124, 72 162, 70 198 C 69 204, 61 204, 60 198 Z" fill="#EADCC7" stroke="#245243" stroke-width="3.2" stroke-linejoin="round" />
+  <path d="M 304 164 C 308 198, 294 236, 268 262 L 245 288 M 268 262 L 254 276 M 275 269 L 261 283 M 261 255 L 247 269" fill="none" stroke="#245243" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M 304 164 C 308 198, 294 236, 268 262" fill="none" stroke="#CF7959" stroke-width="4.5" stroke-linecap="round" />
+  <path d="M 164 62 C 218 56, 268 82, 292 128" fill="none" stroke="#245243" stroke-width="3.2" stroke-linecap="round" />
+  <path d="M 222 72 C 228 58, 240 58, 238 72 Z" fill="#CF7959" stroke="#245243" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M 244 82 C 254 70, 266 74, 258 86 Z" fill="#7E9E84" stroke="#245243" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M 264 98 C 278 90, 286 98, 274 108 Z" fill="#CF7959" stroke="#245243" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M 228 76 C 214 82, 212 94, 226 90 Z" fill="#EADCC7" stroke="#245243" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M 250 92 C 238 100, 240 112, 254 106 Z" fill="#7E9E84" stroke="#245243" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M 196 298 C 142 304, 92 278, 68 232" fill="none" stroke="#245243" stroke-width="3.2" stroke-linecap="round" />
+  <path d="M 134 286 C 128 300, 116 300, 118 286 Z" fill="#CF7959" stroke="#245243" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M 112 274 C 102 286, 90 282, 98 270 Z" fill="#7E9E84" stroke="#245243" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M 92 256 C 78 264, 70 256, 82 246 Z" fill="#EADCC7" stroke="#245243" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M 124 278 C 138 272, 140 260, 126 264 Z" fill="#7E9E84" stroke="#245243" stroke-width="2.2" stroke-linejoin="round" />
+</g><g transform="translate(33, -122) scale(1.05)">
+  <g fill="none" stroke="#3D332C" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 88 158 C 98 164, 114 162, 122 156" stroke-width="6.2" />
+    <path d="M 92 178 C 82 194, 94 203, 124 196" stroke-width="6.8" />
+    <path d="M 122 146 L 128 154" stroke-width="4.2" />
+    <path d="M 129 143 L 135 151" stroke-width="4.2" />
+    <path d="M 139 171 C 148 171, 157 169, 163 166" stroke-width="4.8" />
+    <path d="M 150 160 C 147 173, 144 182, 143 186 C 151 178, 165 180, 164 191 C 163 199, 152 203, 143 200" stroke-width="5.2" />
+    <path d="M 176 160 C 190 162, 205 160, 217 156" stroke-width="5.5" />
+    <path d="M 179 175 C 191 176, 204 174, 214 171" stroke-width="5.2" />
+    <path d="M 197 148 C 198 166, 200 185, 198 196 C 196 203, 182 203, 181 194 C 180 185, 196 184, 215 196" stroke-width="5.8" />
+    <path d="M 231 157 C 246 155, 259 152, 267 148 C 254 161, 240 174, 229 183 C 244 171, 272 172, 274 189 C 276 202, 260 208, 246 204 C 237 201, 236 191, 244 189 C 252 187, 258 194, 256 201" stroke-width="6" />
+  </g>
+</g></svg>
