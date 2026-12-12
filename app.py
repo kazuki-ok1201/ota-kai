@@ -12,11 +12,12 @@ URLの一覧：docs/システム設計.md「1.3 画面とURL」
 """
 
 import base64
+import csv
 import json
 import os
 import re
 
-from flask import Flask, abort, jsonify, make_response, redirect, render_template, request, url_for
+from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 from pyngrok import ngrok
 
 import aggregate
@@ -39,17 +40,20 @@ with open(os.path.join(ROOT, "data", "genres.json"), encoding="utf-8") as f:
     GENRES = [(g["code"], g["name"]) for g in json.load(f)]
 GENRE_NAMES = dict(GENRES)
 
-# 【仮】駅の一覧。D の駅グラフ（data/stations.csv）ができたら、そこから読む
-STATIONS = ["立川", "国立", "新宿", "渋谷", "新木場", "押上"]
+# 駅の一覧（回答フォームの候補と、入力のチェックに使う）。D の駅グラフの全駅（data/stations.csv）
+# ファイルがなければ、仮の駅で動かす
+STATIONS_CSV = os.path.join(ROOT, "data", "stations.csv")
+if os.path.exists(STATIONS_CSV):
+    with open(STATIONS_CSV, encoding="utf-8", newline="") as f:
+        STATIONS = [row["駅名"] for row in csv.DictReader(f)]
+else:
+    STATIONS = ["新宿", "渋谷", "池袋", "大手町", "押上", "三田"]
 
 # 予算の選択肢（1人あたりの夕食の上限）。ホットペッパーの予算の区切りの境目（Issue #14）
 BUDGETS = [2000, 3000, 4000, 5000]
 
 GROUP_NAME_MAX = 30
 MEMBER_NAME_MAX = 20
-
-# ブラウザに覚えさせる期間（秒）。回答の途中でページを閉じても、続きに戻れるように
-COOKIE_DAYS = 30
 
 
 # ---------- 仮の部品（担当者の部品ができるまで使う） ----------
@@ -77,9 +81,9 @@ def dummy_next_turn(state, user_input):
     return reply, buttons, state
 
 
-def first_message(step):
-    """【仮】チャットを開いたときの質問。C の返事の文面ができたら差し替える。"""
-    if step == "like":
+def dummy_current_question(state):
+    """【仮】C の dialogue.current_question の代わり。チャットを開いたときの質問。"""
+    if state["step"] == "like":
         return "今日は何が食べたい気分ですか？ボタンでも文章でもどうぞ", \
                ["焼肉・ホルモン", "イタリアン・フレンチ", "中華", "ラーメン", "なんでもいい"]
     return "避けたいものはありますか？", ["特にない", "和食", "中華", "カフェ・スイーツ"]
@@ -88,6 +92,11 @@ def first_message(step):
 def dummy_estimate(like_words, dislike_words, ratings):
     """【仮】C の nlu.estimate の代わり。答えなかったジャンルはすべて「普通」にする。"""
     return {code: ratings.get(code, 0) for code, _ in GENRES}
+
+
+def dummy_estimate_basis(like_words, dislike_words, ratings):
+    """【仮】C の nlu.estimate_basis の代わり。根拠は出さない。"""
+    return {}
 
 
 def dummy_meeting_station(stations):
@@ -121,11 +130,6 @@ def member_state(member):
     return {key: member[key] for key in ["step", "like_words", "dislike_words", "ratings"]}
 
 
-def member_cookie(group_id):
-    """このグループでの自分のメンバー番号を覚えておく Cookie の名前。"""
-    return f"member_{group_id}"
-
-
 def next_page(member, group_id, redo=False):
     """メンバーの進み具合から、続きの画面のURLを返す。
     redo が True なら、回答済みの人も確認画面に戻す（締め切り前なら答えを直せる）。"""
@@ -139,11 +143,8 @@ def next_page(member, group_id, redo=False):
 
 
 def go_on(member, group_id, redo=False):
-    """続きの画面へ移り、ブラウザにメンバー番号を覚えさせる。"""
-    res = make_response(redirect(next_page(member, group_id, redo)))
-    res.set_cookie(member_cookie(group_id), str(member["id"]),
-                   max_age=COOKIE_DAYS * 24 * 60 * 60, httponly=True, samesite="Lax")
-    return res
+    """続きの画面へ移る。"""
+    return redirect(next_page(member, group_id, redo))
 
 
 def full_url(path):
@@ -254,11 +255,8 @@ def answer_form(group_id):
         return redirect(url_for("result", group_id=group_id))
 
     if request.method == "GET":
-        # このブラウザで回答を始めていれば、フォームを飛ばして続きへ
-        saved_id = request.cookies.get(member_cookie(group_id), "")
-        member = db.get_member(int(saved_id)) if saved_id.isdigit() else None
-        if member is not None and member["group_id"] == group_id:
-            return go_on(member, group_id)
+        # 開くたびに新しいフォームを出す（1台のPCの複数タブでも、別の人として回答できるように。要件定義4.4）
+        # 続きから答えるときは、「続きから答える」欄に名前を入れる
         return render_template("form.html", group_name=group["name"],
                                stations=STATIONS, budgets=BUDGETS, error="")
 
@@ -320,25 +318,63 @@ def chat(group_id, member_id):
     if member["step"] == "done":
         return redirect(url_for("done", group_id=group_id, member_id=member_id))
 
-    question, buttons = first_message(member["step"])
+    # 今の質問（追加の質問の途中で開き直しても、その質問が出る）
+    question, buttons = call_part(dialogue.current_question, dummy_current_question,
+                                  member_state(member))
     messages = [{"from": "bot", "text": question}]
 
     if request.method == "POST":
-        # 文章とボタンが両方送られたら、ボタンを優先する
-        user_input = request.form.get("button") or request.form.get("text", "").strip()
+        # ボタンと文章を一緒に送ったときは「ボタン\n文章」の形で渡す（詳細設計C）
+        button = joined_buttons(request.form.getlist("button"))
+        text = request.form.get("text", "").strip()
+        user_input = "\n".join(x for x in [button, text] if x)
         if not user_input:
             return redirect(url_for("chat", group_id=group_id, member_id=member_id))
 
         reply, buttons, state = call_part(dialogue.next_turn, dummy_next_turn,
                                           member_state(member), user_input)
+        # 答える前の状態を積んでおく（「ひとつ戻る」で取り出す）
+        history = member["history"] + [member_state(member)]
         db.save_member_state(member_id, state["step"], state["like_words"],
-                             state["dislike_words"], state["ratings"], False)
+                             state["dislike_words"], state["ratings"], False, history)
+        member["history"] = history
         if state["step"] == "confirm":
             return redirect(url_for("confirm", group_id=group_id, member_id=member_id))
-        messages += [{"from": "user", "text": user_input}, {"from": "bot", "text": reply}]
+        messages += [{"from": "user", "text": t} for t in [button, text] if t]
+        messages.append({"from": "bot", "text": reply})
 
     return render_template("chat.html", messages=messages, buttons=buttons,
-                           placeholder="例：焼肉かな、でも中華は無理")
+                           placeholder="例：焼肉かな、でも中華は無理",
+                           back_url=back_url(group_id, member))
+
+
+def joined_buttons(buttons):
+    """押されたボタンをまとめる。複数選ばれたら（食べたいもの・避けたいもの）「、」でつなぎ、文章として C の部品に渡す。
+    「なんでもいい」「特にない」がほかのジャンルと一緒に選ばれたら、そちらは使わない。"""
+    buttons = [b.strip() for b in buttons if b.strip()]
+    if len(buttons) > 1:
+        buttons = [b for b in buttons if b not in [dialogue.ANYTHING_BUTTON, dialogue.NONE_BUTTON]]
+    return "、".join(buttons)
+
+
+def back_url(group_id, member):
+    """「ひとつ戻る」の送り先。戻れる答えがなければ空（ボタンを出さない）。"""
+    if not member["history"]:
+        return ""
+    return url_for("back", group_id=group_id, member_id=member["id"])
+
+
+@app.route("/g/<group_id>/m/<int:member_id>/back", methods=["POST"])
+def back(group_id, member_id):
+    """直前の答えを取り消して、1つ前の質問に戻る（チャットの「ひとつ戻る」、確認画面の「チャットに戻る」）。"""
+    group, member = find_member(group_id, member_id)
+    if group["closed"]:
+        return redirect(url_for("result", group_id=group_id))
+    if member["history"]:
+        last = member["history"][-1]
+        db.save_member_state(member_id, last["step"], last["like_words"],
+                             last["dislike_words"], last["ratings"], False, member["history"][:-1])
+    return redirect(url_for("chat", group_id=group_id, member_id=member_id))
 
 
 # ---------- 確認画面 ----------
@@ -352,11 +388,14 @@ def confirm(group_id, member_id):
     if request.method == "GET":
         estimated = call_part(nlu.estimate, dummy_estimate,
                               member["like_words"], member["dislike_words"], member["ratings"])
+        basis = call_part(nlu.estimate_basis, dummy_estimate_basis,
+                          member["like_words"], member["dislike_words"], member["ratings"])
         genres = [{"code": code, "name": name,
                    "rating": estimated.get(code, 0),
-                   "estimated": code not in member["ratings"]}  # チャットで明言していなければ推定
+                   "estimated": code not in member["ratings"],  # チャットで明言していなければ推定
+                   "basis": basis.get(code, "")}                # 推定の根拠の文（Issue #29 案B。なければ空）
                   for code, name in GENRES]
-        return render_template("confirm.html", genres=genres)
+        return render_template("confirm.html", genres=genres, back_url=back_url(group_id, member))
 
     # 送られた評価（rating_G008 の形）を読む。おかしな値は「普通」にする
     ratings = {}
@@ -469,6 +508,9 @@ def result(group_id):
     genres = [{"name": GENRE_NAMES.get(g["genre"], g["genre"]), "votes": g["votes"],
                "reason": g["reason"], "shops": g["shops"]} for g in saved["genres"]]
     note = list(shop_search.NOTES)
+    # おすすめが3ジャンルに満たないときの説明（#31）。0ジャンルのときは、結果画面がもともと説明を出す
+    if 0 < len(genres) < shop_search.GENRES_TO_SHOW:
+        note.insert(0, shop_search.FEW_GENRES_NOTE.format(n=len(genres)))
     if saved["error"]:
         note.insert(0, "お店を検索できませんでした：" + saved["error"])
     return render_template("result.html", station=meeting["station"],

@@ -9,15 +9,24 @@
 （「食べたいもの:済」「気分:ガッツリ」）で分かるようにする。こうすると app.py とDBを変えずに質問を増やせる。
 """
 
+import json
+
 import nlu
 
 LIKE_QUESTION = "今日は何が食べたい気分ですか？ボタンでも文章でもどうぞ"
 DISLIKE_QUESTION = "避けたいものはありますか？なければ「特にない」を押してください"
-LIKE_BUTTONS = ["焼肉・ホルモン", "イタリアン・フレンチ", "中華", "ラーメン", "なんでもいい"]
-DISLIKE_BUTTONS = ["特にない", "和食", "中華", "カフェ・スイーツ"]
 
 ANYTHING_BUTTON = "なんでもいい"
 NONE_BUTTON = "特にない"
+
+# ボタンに出すジャンル：genres.json の料理のジャンル全部（料理名の当てはめ先から外すジャンルは除く）
+# 一部のジャンルだけを出すと、ボタンにあるジャンルに答えが偏るため（12/12、A）
+GENRE_BUTTONS = [g["name"]
+                 for g in json.loads((nlu.DATA_DIR / "genres.json").read_text(encoding="utf-8"))
+                 if g["code"] not in nlu.EXCLUDED_GENRES]
+LIKE_BUTTONS = GENRE_BUTTONS + [ANYTHING_BUTTON]
+DISLIKE_BUTTONS = [NONE_BUTTON] + GENRE_BUTTONS
+
 NOT_LISTED_BUTTON = "どれでもない"
 DISLIKE_SUFFIX = "は避けたい"  # 「食べたいもの」を聞いている途中で、避けたい側の聞き返しをするときのボタン
 
