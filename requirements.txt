@@ -7,4 +7,6 @@ wikipedia2vec
 psycopg2-binary
 # ngrok を Python から動かすライブラリ（14_web_application のノートブックと同じ）
 pyngrok
-# MeCabをPythonから使うライブラリ（15_morphological_analysis のノートブックに合わせて書く）
+# MeCabをPythonから使うライブラリと、その辞書（15_morphological_analysis のノートブックと同じ MeCab）
+mecab-python3
+ipadic

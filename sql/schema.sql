@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS members (
   dislike_words JSONB DEFAULT '[]',
   ratings       JSONB DEFAULT '{}',
   done          BOOLEAN NOT NULL DEFAULT false,
+  history       JSONB NOT NULL DEFAULT '[]',
   created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (group_id, name)
 );

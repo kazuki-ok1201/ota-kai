@@ -25,7 +25,7 @@ def get_db_connection():
 
 # members の列（SELECT の順番と、辞書にするときの名前をそろえる）
 MEMBER_COLUMNS = ["id", "group_id", "is_organizer", "name", "station", "budget",
-                  "step", "like_words", "dislike_words", "ratings", "done"]
+                  "step", "like_words", "dislike_words", "ratings", "done", "history"]
 
 
 def member_to_dict(row):
@@ -161,16 +161,25 @@ def get_member_by_name(group_id, name):
     return member_to_dict(row)
 
 
-def save_member_state(member_id, step, like_words, dislike_words, ratings, done):
-    """チャットの進み具合、言葉、評価を保存する。"""
+def save_member_state(member_id, step, like_words, dislike_words, ratings, done, history=None):
+    """チャットの進み具合、言葉、評価を保存する。
+    history（それまでの状態のリスト。「ひとつ戻る」に使う）を渡したときだけ、history も書き換える。"""
     conn = get_db_connection()
     cur = conn.cursor()
-    cur.execute(
-        'UPDATE members '
-        'SET step = %s, like_words = %s, dislike_words = %s, ratings = %s, done = %s '
-        'WHERE id = %s',
-        (step, Json(like_words), Json(dislike_words), Json(ratings), done, member_id)
-    )
+    if history is None:
+        cur.execute(
+            'UPDATE members '
+            'SET step = %s, like_words = %s, dislike_words = %s, ratings = %s, done = %s '
+            'WHERE id = %s',
+            (step, Json(like_words), Json(dislike_words), Json(ratings), done, member_id)
+        )
+    else:
+        cur.execute(
+            'UPDATE members '
+            'SET step = %s, like_words = %s, dislike_words = %s, ratings = %s, done = %s, history = %s '
+            'WHERE id = %s',
+            (step, Json(like_words), Json(dislike_words), Json(ratings), done, Json(history), member_id)
+        )
     conn.commit()
     cur.close()
     conn.close()
