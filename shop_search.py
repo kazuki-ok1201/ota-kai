@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
@@ -48,6 +49,9 @@ SHOPS_PER_GENRE = 3
 TOP_RECOMMENDED = 10
 # 段階1で「駅から近い」とする距離（メートル）
 NEAR_M = 500
+# 同じチェーンを見分けるとき、「短いほうの名前が、長いほうの名前に含まれる」を使う最短の文字数。
+# 3文字以下だと、「ちから」と「海のちから」のように、別の店を同じと見なしやすい（12/11、4駅×8ジャンルで試した）
+CHAIN_NAME_MIN_LEN = 4
 # 繰り下げを含めて、試すジャンルの数の上限（締め切りから5秒以内に収めるため）
 MAX_TRIED_GENRES = 6
 # 推薦の結果に入れる店の項目（システム設計1.7「おすすめの店」）。このほかに推薦理由の reason を付ける
@@ -293,6 +297,35 @@ def search(genre, meeting):
     return shops
 
 
+def _chain_name(name):
+    """店名から、チェーンを見分けるための名前を作る（例：「ときわ亭 新宿三丁目店」→「ときわ亭」）。
+
+    全角と半角、大文字と小文字をそろえ（NFKC と lower）、最後の支店名を除いて、空白を詰める。
+    支店名として除くのは、空白で区切った最後の語か、最後のかっこの中で、「店」で終わるもの
+    （「新宿三丁目店」「（新宿東口店）」）。空白もかっこもなく続けて書いた支店名（「赤から新宿西口店」）は、
+    どこからが支店名か分からないので除かない。
+    """
+    text = unicodedata.normalize("NFKC", name).lower().strip()
+    # NFKC で、全角のかっこと空白は半角になる
+    text = re.sub(r"\([^()]*店\)$", "", text)
+    words = text.split()
+    if len(words) >= 2 and words[-1].endswith("店"):
+        words = words[:-1]
+    return "".join(words)
+
+
+def _same_chain(name1, name2):
+    """2つの店名が、同じチェーンの店かを返す（_chain_name で作った名前で比べる）。
+
+    名前がまったく同じか、短いほうの名前（CHAIN_NAME_MIN_LEN 文字以上）が長いほうの名前に含まれれば、
+    同じチェーンと見なす（例：「ときわ亭」と「0秒レモンサワー仙台ホルモン焼肉酒場ときわ亭」）。
+    """
+    shorter, longer = sorted((_chain_name(name1), _chain_name(name2)), key=len)
+    if shorter == longer:
+        return shorter != ""
+    return len(shorter) >= CHAIN_NAME_MIN_LEN and shorter in longer
+
+
 def _pick_shops(shops, genre, codes, used_ids):
     """1ジャンル分の店から、推薦する3店を選ぶ。
 
@@ -301,10 +334,13 @@ def _pick_shops(shops, genre, codes, used_ids):
     出力：(選んだ3店（駅に近い順）, 段階の番号)。3店に満たなければ (None, None)
       選んだ店は写しで、その段階の候補の中での、おすすめ順の順位 rank（1〜10）を付ける
     予算に合わない店と、上の順位のジャンルで選んだ店を外したあと、条件を次の段階の
-    順に広げ、合う店が3店以上になった段階で、おすすめ順の上位10店から駅に近い3店を選ぶ。
+    順に広げる。各段階で、合う店のおすすめ順の上位10店を駅に近い順に見て、選んだ店と
+    同じチェーンの店（_same_chain）は飛ばし、3店そろった段階の3店を選ぶ。
       段階1：メインのジャンル・500m以内
       段階2：メインのジャンル・1000m以内（search の結果はすべて1000m以内）
       段階3：メインかサブのジャンル・1000m以内
+    同じチェーンは、駅にいちばん近い1店だけになる（料理が同じなら、近いほうが便利なため）。
+    順位は、飛ばす前の上位10店の中で数えたまま。
     """
     candidates = [s for s in shops if s["budget_code"] in codes and s["id"] not in used_ids]
     steps = [
@@ -314,12 +350,15 @@ def _pick_shops(shops, genre, codes, used_ids):
     ]
     for step, matches in enumerate(steps, start=1):
         matched = [s for s in candidates if matches(s)]
-        if len(matched) >= SHOPS_PER_GENRE:
-            # 推薦理由に使うので、おすすめ順の順位を付ける（元の店は変えない）
-            top = [{**s, "rank": rank} for rank, s in enumerate(matched[:TOP_RECOMMENDED], start=1)]
-            # sorted は、距離が同じ店どうしの順番（おすすめ順）を変えない
-            nearest = sorted(top, key=lambda s: s["distance_m"])
-            return nearest[:SHOPS_PER_GENRE], step
+        # 推薦理由に使うので、おすすめ順の順位を付ける（元の店は変えない）
+        top = [{**s, "rank": rank} for rank, s in enumerate(matched[:TOP_RECOMMENDED], start=1)]
+        picked = []
+        # sorted は、距離が同じ店どうしの順番（おすすめ順）を変えない
+        for shop in sorted(top, key=lambda s: s["distance_m"]):
+            if not any(_same_chain(shop["name"], p["name"]) for p in picked):
+                picked.append(shop)
+        if len(picked) >= SHOPS_PER_GENRE:
+            return picked[:SHOPS_PER_GENRE], step
     return None, None
 
 
@@ -530,6 +569,35 @@ if __name__ == "__main__":
     assert [s["rank"] for s in picked] == [10, 9, 8]
     print("店を選ぶ段階（500m → 1000m → サブのジャンル）、予算、上位10店、おすすめ順の順位の確かめが通りました")
 
+    # チェーンを見分ける名前：全角と半角、大文字と小文字をそろえ、最後の支店名を除いて、空白を詰める
+    assert _chain_name("ときわ亭 新宿三丁目店") == "ときわ亭"
+    assert _chain_name("ＰＲＯＮＴＯ　プロント　西新宿店") == "prontoプロント"
+    assert _chain_name("日高屋（新宿東口店）") == "日高屋"
+    assert _chain_name("赤から新宿西口店") == "赤から新宿西口店"  # 続けて書いた支店名は分けられない
+    # 名前がまったく同じか、4文字以上の名前がもう一方の名前に含まれれば、同じチェーン
+    assert _same_chain("日高屋 新宿中央店", "日高屋 新宿東口店")
+    assert _same_chain("ときわ亭 新宿三丁目店", "0秒レモンサワー 仙台ホルモン焼肉酒場 ときわ亭 新宿西口店")
+    assert _same_chain("イタリアンバル CONA コナ 新宿東南口店", "ＣＯＮＡ コナ 西新宿一丁目店")
+    # 3文字以下の名前は、含まれるだけでは同じとしない。名前の違う店も同じとしない
+    assert not _same_chain("ちから 新宿東口店", "海のちから 新宿店")
+    assert not _same_chain("日高屋 新宿中央店", "ばんから 新宿店")
+    # 同じチェーンの2店目からは飛ばす（駅にいちばん近い1店だけ残る）。順位は飛ばす前のまま
+    shops = [_shop("日高屋 西口店", "G013", 300), _shop("日高屋 東口店", "G013", 100),
+             _shop("ばんから 本店", "G013", 200), _shop("一蘭 新宿店", "G013", 400)]
+    picked, step = _pick_shops(shops, "G013", codes, set())
+    assert step == 1 and _names(picked) == ["日高屋 東口店", "ばんから 本店", "一蘭 新宿店"], (step, _names(picked))
+    assert [s["rank"] for s in picked] == [2, 3, 4]
+    # 飛ばして3店に満たなければ、次の段階に広げる
+    shops = [_shop("日高屋 西口店", "G013", 100), _shop("日高屋 東口店", "G013", 200),
+             _shop("ばんから 本店", "G013", 300), _shop("一蘭 新宿店", "G013", 800)]
+    picked, step = _pick_shops(shops, "G013", codes, set())
+    assert step == 2 and _names(picked) == ["日高屋 西口店", "ばんから 本店", "一蘭 新宿店"], (step, _names(picked))
+    # どの段階でも3店そろわなければ、そのジャンルは出さない
+    shops = [_shop("日高屋 西口店", "G013", 100), _shop("日高屋 東口店", "G013", 200),
+             _shop("一蘭 新宿店", "G013", 300)]
+    assert _pick_shops(shops, "G013", codes, set()) == (None, None)
+    print("同じチェーンの見分け方と、同じチェーンを2回出さないこと（飛ばして足りなければ次の段階）の確かめが通りました")
+
     # ジャンルの推薦理由：評価の真ん中 m（人数が偶数なら低いほう）を、「何人中何人が m 以上か」で書く
     assert _genre_reason({"2": 2, "1": 1, "0": 1}) == "4人中3人が「やや食べたい」以上"
     assert _genre_reason({"2": 4}) == "全員が「食べたい」"
@@ -684,6 +752,9 @@ if __name__ == "__main__":
     for e in result:
         distances = [s["distance_m"] for s in e["shops"]]
         assert distances == sorted(distances), "駅に近い順になっていない"
+        names = [s["name"] for s in e["shops"]]
+        assert not any(_same_chain(a, b) for i, a in enumerate(names) for b in names[i + 1:]), \
+            f"同じジャンルに同じチェーンが2回出ている：{names}"
         for s in e["shops"]:
             upper = re.search(r"(\d+)円$", s["budget"])
             assert upper and int(upper.group(1)) <= 3000, s["budget"]
