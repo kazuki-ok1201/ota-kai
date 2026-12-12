@@ -85,6 +85,12 @@ NOTES = [
     "アレルギーや苦手な食材は、お店に確認してください",
 ]
 
+# 推薦が3ジャンルに満たない（1〜2ジャンル）ときに、A が note に足す説明の文（Issue #31）。
+# {n} にジャンルの数を入れて使う：FEW_GENRES_NOTE.format(n=len(genres))
+# 0ジャンルのときは、結果画面がもともと「お店が少ない」と出すので使わない。
+# 予算だけでなく、好みの上位6ジャンルに店が少ないこともあるので「予算と好み」と書く
+FEW_GENRES_NOTE = "予算と好みに合うお店が近くに少なかったため、おすすめが{n}ジャンルになりました"
+
 
 class HotpepperError(Exception):
     """ホットペッパーAPIを使えなかったときのエラー。"""
@@ -574,6 +580,14 @@ if __name__ == "__main__":
     full_shops, fake_shops = fake_shops, {}
     assert recommend(fake_ranking, fake_votes, meeting, 3000) == []
     assert len(called) == MAX_TRIED_GENRES
+
+    # 3ジャンルに満たなければ、見つかったジャンルだけを返す（焼肉は2店なので、出せるのは中華と居酒屋）。
+    # A は FEW_GENRES_NOTE にジャンルの数を入れて、note に足す
+    fake_shops = {genre: full_shops[genre] for genre in ("G007", "G008", "G001")}
+    result = recommend(fake_ranking, fake_votes, meeting, 3000)
+    assert [e["genre"] for e in result] == ["G007", "G001"], result
+    assert FEW_GENRES_NOTE.format(n=len(result)) == \
+        "予算と好みに合うお店が近くに少なかったため、おすすめが2ジャンルになりました"
     fake_shops = full_shops
 
     # 選ぶ途中で、検索できなかったジャンルに当たったら止まる
@@ -585,7 +599,8 @@ if __name__ == "__main__":
     else:
         raise AssertionError("検索できないジャンルがあったのにエラーにならなかった")
     search = real_search
-    print("推薦の流れ（繰り下げ、同じ店を2回出さない、6ジャンルまで、エラー、推薦理由）の確かめが通りました")
+    print("推薦の流れ（繰り下げ、同じ店を2回出さない、6ジャンルまで、3ジャンルに満たないときの説明の文、"
+          "エラー、推薦理由）の確かめが通りました")
 
     # ===== 実際のAPIで確かめる =====
     # 新宿駅で焼肉（G008）を検索する
