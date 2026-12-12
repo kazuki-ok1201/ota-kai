@@ -8,6 +8,8 @@ import json
 
 # 評価の5段階（システム設計1.7）。票の内訳はこの順に並べる
 GRADES = [2, 1, 0, -1, -2]
+# 「避けたい」の評価。だれか1人でもこれを選んだジャンルは、順位の後ろに回す（システム設計0章、12/12 #35）
+AVOID_GRADE = -2
 
 
 def _majority_values(grades):
@@ -72,6 +74,9 @@ def rank_genres(ratings_list):
       票の内訳：{ジャンルコード: {"2": 人数, ...}}。0人の段階は書かない
     ある人の評価にないジャンルは「普通（0）」として数える。
     票がまったく同じジャンルどうしは、ジャンルコードの順にする。
+    だれか1人でも「避けたい」（-2）を選んだジャンルは、順位の後ろに回す（つらい人を出さないため。
+    システム設計0章、12/12 #35）。前と後ろの中は、マジョリティ・ジャッジメントの順のまま。
+    「やや避けたい」（-1）では回さない（-2 は本人が選んだときだけ付き、推定では付かない）。
     """
     genres = sorted({code for ratings in ratings_list for code in ratings})
     candidates = {
@@ -79,6 +84,9 @@ def rank_genres(ratings_list):
         for code in genres
     }
     ranking = majority_judgment(candidates)
+    # sorted は同じ値どうしの順番を変えないので、「避けたい」のいないジャンル（False）が前に、
+    # いるジャンル（True）が後ろに分かれ、それぞれの中はマジョリティ・ジャッジメントの順のまま
+    ranking = sorted(ranking, key=lambda code: AVOID_GRADE in candidates[code])
     votes = {code: _count_votes(candidates[code]) for code in ranking}
     return ranking, votes
 
@@ -97,12 +105,25 @@ if __name__ == "__main__":
     for code in ranking:
         print(f"  {code}：{json.dumps(votes[code])}")
 
-    # 中華（G007）は1人が「避けたい」でも、中央値が「食べたい」なので1位
+    # 中華（G007）は中央値が「食べたい」だが、1人が「避けたい」を選んだので、順位の後ろに回す
     # 焼肉（G008）と韓国料理（G017）は中央値がどちらも1。中央値を1つ取り除くと焼肉が上
     # 居酒屋（G001）と和食（G004）は票がまったく同じなので、ジャンルコードの順
-    assert ranking == ["G007", "G008", "G017", "G001", "G004"]
+    assert ranking == ["G008", "G017", "G001", "G004", "G007"], ranking
     assert votes["G008"] == {"2": 2, "1": 1, "0": 1}  # システム設計1.7の例と同じ
     assert votes["G004"] == {"0": 4}
+    assert votes["G007"] == {"2": 3, "-2": 1}  # 後ろに回しても、票の内訳は変わらない
+
+    # 後ろに回したジャンルどうしは、マジョリティ・ジャッジメントの順（中央値が「食べたい」の G001 が先）
+    ranking, _ = rank_genres([{"G001": 2, "G004": 1, "G008": 0}, {"G001": 2, "G004": 1, "G008": 0},
+                              {"G001": -2, "G004": -2, "G008": 0}])
+    assert ranking == ["G008", "G001", "G004"], ranking
+    # 「やや避けたい」（-1）だけなら、後ろに回さない
+    ranking, _ = rank_genres([{"G001": 2, "G008": 1}, {"G001": 2, "G008": 1}, {"G001": -1, "G008": 1}])
+    assert ranking == ["G001", "G008"], ranking
+    # すべてのジャンルに「避けたい」の人がいれば、マジョリティ・ジャッジメントの順のまま
+    ranking, _ = rank_genres([{"G001": 2, "G008": -2}, {"G001": -2, "G008": 2}, {"G001": 2, "G008": 1}])
+    assert ranking == ["G001", "G008"], ranking
+    print("「避けたい」を選んだ人がいるジャンルを、順位の後ろに回す確かめが通りました")
 
     # 人数が偶数のときは、真ん中の2つの低いほうを中央値にする
     assert _majority_values([2, 2, -2, -2]) == [-2, 2, -2, 2]
