@@ -118,6 +118,12 @@ def load(model_path=MODEL_PATH):
         next(reader)  # 1行目は見出し
         for word, code in reader:
             _dishes.setdefault(_normalize(word), []).append(code)
+    # ジャンル名そのもの（「カフェ・スイーツ」など）も辞書の言葉にする。MeCab は「カフェ・スイーツ」
+    # 「ダイニングバー・バル」を1語として区切るので、中の「カフェ」「バル」が見つからないため（12/12、Aからの報告）。
+    # ボタンを複数選ぶと、app.py がジャンル名を「、」でつないだ文章にして渡すので、全部のジャンル名が読めないと困る
+    for g in _genres:
+        if g["code"] not in EXCLUDED_GENRES:
+            _dishes.setdefault(_normalize(g["name"]), [g["code"]])
     _dish_words = sorted(_dishes, key=len, reverse=True)
 
     lines = (DATA_DIR / "negations.txt").read_text(encoding="utf-8").splitlines()
@@ -442,6 +448,10 @@ if __name__ == "__main__":
         ("パスタ", "like", ["G006"], [], [], False),  # 「パス」（否定）を「パスタ」の中で拾わない
         ("中華はパスで", "like", [], ["G007"], [], False),
         ("ラーメンは食べたくない", "like", [], ["G013"], [], False),
+        # ボタンを複数選ぶと、ジャンル名が「、」でつながって届く（MeCab が1語にするジャンル名も読む）
+        ("居酒屋、ダイニングバー・バル、バー・カクテル、カフェ・スイーツ", "like",
+         ["G001", "G002", "G012", "G014"], [], [], False),
+        ("カフェ・スイーツ、焼肉・ホルモン", "dislike", [], ["G014", "G008"], [], False),
     ]
     ok = 0
     for text, step, like, dislike, ask_words, anything in examples:
