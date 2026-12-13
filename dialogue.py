@@ -81,6 +81,24 @@ def current_question(state):
     return _question(_phase(state))
 
 
+def question_kind(state):
+    """今の質問の種類。app.py が answer_mode を作って、チャット画面の答え方を変えるのに使う（Issue #56）。
+
+    "food"：食べたいもの（ジャンルを複数選べる・文章でも答えられる。聞き返しの途中もここ）
+    "pick_one"：気分・主食・雰囲気（ボタンを1つ選ぶ）
+    "dislike"：避けたいもの（ジャンルを複数選べる・文章でも答えられる）
+    None：チャットが終わっている（確認画面へ進んだあと）
+    """
+    phase = _phase(state)
+    if phase == "food":
+        return "food"
+    if phase in EXTRA:
+        return "pick_one"
+    if phase == "dislike":
+        return "dislike"
+    return None
+
+
 def _set_rating(state, code, side):
     """明言された評価を付ける（食べたい 2、避けたい -2）。あとから言ったほうを優先する。"""
     state["ratings"][code] = 2 if side == "like" else -2
@@ -339,4 +357,20 @@ if __name__ == "__main__":
     mid = {"step": "like", "like_words": ["焼肉", FOOD_DONE, nlu.extra_answer("気分", "ガッツリ")],
            "dislike_words": [], "ratings": {"G008": 2}}
     assert current_question(mid)[0].startswith("主食はどれがいい？")
+
+    # 今の質問の種類（question_kind）。会話を進めながら、毎回の種類を確かめる
+    print("===== 質問の種類（question_kind） =====")
+    state = {"step": "like", "like_words": [], "dislike_words": [], "ratings": {}}
+    kinds = [question_kind(state)]
+    for user_input in ["担々麺", "中華", "ガッツリ", "ご飯", "新しい味に挑戦", "特にない"]:
+        _, _, state = next_turn(state, user_input)
+        kinds.append(question_kind(state))
+    print(kinds)
+    # 担々麺 → 聞き返し（food のまま）→ 中華 → 気分・主食・雰囲気（pick_one）→ 避けたいもの → 終わり
+    assert kinds == ["food", "food", "pick_one", "pick_one", "pick_one", "dislike", None]
+    # 最初の文章で両方答えたら、避けたいものは飛ばすので、雰囲気のあとは終わり
+    state = {"step": "like", "like_words": [], "dislike_words": [], "ratings": {}}
+    for user_input in ["焼肉かな、でも中華は無理"] + SKIP3:
+        _, _, state = next_turn(state, user_input)
+    assert question_kind(state) is None
     print("すべての会話が期待どおりでした")
