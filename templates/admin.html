@@ -1,36 +1,80 @@
 {% extends "base.html" %}
 {% import "_pomu.html" as pomu %}
-{% import "_table.html" as table %}
-{% block title %}幹事画面｜ごちまる{% endblock %}
+{% import "_round_table.html" as table %}
+{% import "_cooking.html" as cooking %}
+{#- 幹事のページ（回答用リンクの共有・みんなの食卓・締め切り）
+    見本：デザインラボ 06-screens/06-waiting/approved/2026-12-13_chatgpt_admin-link/（ChatGPT で制作。2026-12-13）
+    QR コードは出さない（決定。static/qr_dummy.svg は残してある）
+    app.py から今渡っている値：group_name・answer_url・members [{name, done}]・can_close・status_url・result_url
+    回答の中身（料理や好み）は出さない。名前と、回答し終えたかだけ -#}
+{% block title %}幹事のページ｜ごちまる{% endblock %}
+{% block main_class %} tb-page is-admin{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='table.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='cooking.css') }}">
+  <script src="{{ url_for('static', filename='cooking.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='table.js') }}" defer></script>
+{% endblock %}
 {% block content %}
-<h1>{{ group_name }}</h1>
-
-<section class="card center">
-  <h2>回答用リンク</h2>
-  <p>メンバーに共有してください。</p>
-  {# QRコードは仮のダミー画像。作り方は最後に決める #}
-  <img src="{{ url_for('static', filename='qr_dummy.svg') }}" alt="回答用リンクのQRコード（仮）" class="qr">
-  <p class="link-box"><a href="{{ answer_url }}">{{ answer_url }}</a></p>
-</section>
-
-{# 回答状況は「みんなの食卓」で見せる（_table.html） #}
-{{ table.dining_table(members) }}
-
-{# data-cooking：送信したら「献立を考えています」を重ねて出す（form.js）。結果が出るまで最大5秒ほどかかるため #}
-<form action="{{ request.path.rstrip('/') }}/close" method="post" data-cooking>
-  {% if can_close %}
-  <button type="submit" class="btn btn-primary" onclick="return confirm('締め切って結果を出しますか？')">締め切って結果を出す</button>
-  {% else %}
-  <button type="submit" class="btn btn-primary" disabled data-keep-disabled>締め切って結果を出す</button>
-  <p class="field-hint">回答した人が1人以上になると締め切れます。</p>
-  {% endif %}
-</form>
-
-<div class="cooking" data-cooking-overlay hidden role="status" aria-live="polite">
-  <div class="cooking-box">
-    {{ pomu.pomu("cooking", "cooking-chara") }}
-    <p><b>献立を考えています…</b></p>
-    <p class="muted">集まりやすい駅と、みんなが「いいね」と言えるお店を探しています</p>
+{%- set answered = members | selectattr("done") | list | length -%}
+{%- set total = members | length -%}
+{%- set ready = total > 0 and answered == total -%}
+{%- set waiting_names = members | rejectattr("done") | map(attribute="name") | list -%}
+<div data-live="admin" data-status-url="{{ status_url if status_url is defined else '' }}"
+     data-result-url="{{ result_url if result_url is defined else '' }}">
+  <div class="tb-head">
+    <div><small>幹事のページ</small><h1 data-revealed>{{ group_name }}</h1></div>
+    <span class="tb-badge" data-badge>{% if ready %}全員回答済み{% else %}受付中{% endif %}</span>
   </div>
+
+  <section class="ticket tb-share">
+    <details>
+      <summary><span>回答用リンクを共有</span></summary>
+      <label for="tb-url">回答用リンク</label>
+      <input class="tb-url" id="tb-url" readonly value="{{ answer_url }}">
+      <button type="button" class="tb-btn primary" data-copy>リンクをコピー</button>
+      <p class="tb-feedback" data-feedback role="status"></p>
+    </details>
+  </section>
+
+  <section class="tb-waiting" aria-labelledby="tb-place-title">
+    <div class="tb-place"><h2 id="tb-place-title">みんなの食卓</h2><b data-count>回答 {{ answered }} / {{ total }}人</b></div>
+    {{ table.tables(members) }}
+    <p class="tb-net" data-net role="status" hidden></p>
+    <p class="tb-info" data-info role="status">
+      {%- if ready %}✓ 全員の回答がそろいました
+      {%- elif total == 0 %}まだ回答がありません
+      {%- else %}回答中　{{ waiting_names | map("string") | join("さん、") }}さん{% endif -%}
+    </p>
+  </section>
+
+  <section class="tb-scene" aria-label="ポム">
+    <div class="tb-plate" data-pomu>{{ pomu.pomu("order") }}{% if ready %}<span class="cheer" aria-hidden="true">✦<span>✦</span></span>{% endif %}</div>
+    <div class="tb-milk"><b aria-hidden="true">ポム</b><p data-talk aria-live="polite"><span class="visually-hidden">ポム：</span>
+      {%- if ready %}みんなの希望が<br>そろったね。
+      {%- elif answered == 0 %}みんなの回答を<br>待っているよ。
+      {%- else %}あと{{ total - answered }}人だね。<br>もう少し待とうか。{% endif -%}
+    </p></div>
+  </section>
+
+  {#- 締め切り：送り先は今と同じ（/admin/<token>/close へ POST）。
+      JavaScript があれば、確かめの窓を出してから送り、結果ができるまで調理中（_cooking.html）を重ねる（static/table.js）。
+      ないときは、そのまま送る（結果ができると結果画面へ移る） #}
+  <form class="tb-close" action="{{ request.path.rstrip('/') }}/close" method="post" data-close-form>
+    <button type="submit" class="tb-btn{% if ready %} primary{% else %} pending{% endif %}" data-close{% if not can_close %} disabled data-keep-disabled{% endif %}>締め切って結果を出す</button>
+  </form>
+  <p class="tb-info" data-close-note{% if can_close %} hidden{% endif %}>回答が1人分以上そろうと、締め切れます。</p>
+  <noscript><p class="tb-info"><a href="">最新の状況を見る</a></p></noscript>
+
+  <dialog class="tb-dialog" data-closing aria-labelledby="tb-closing-title">
+    <h2 id="tb-closing-title">回答を締め切りますか？</h2>
+    <p data-warning></p>
+    <p>締め切ると、回答を追加できません。</p>
+    <p class="tb-err" data-close-error role="alert" hidden></p>
+    <button type="button" class="tb-btn" data-cancel autofocus>食卓に戻る</button>
+    <button type="button" class="tb-btn primary" data-confirm>締め切って結果を出す</button>
+  </dialog>
+
+  {{ cooking.overlay() }}
 </div>
 {% endblock %}

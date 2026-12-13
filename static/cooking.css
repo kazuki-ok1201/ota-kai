@@ -1,0 +1,23 @@
+/* （担当：B 小出）調理中（B案：食材から調理）。幹事のページと参加者の待機画面の上に重ねる（templates/_cooking.html）。デザインラボの試作 07-prototypes/interactions/2026-12-13_claude_full-flow の kit/cooking.css
+   見本：06-screens/07-cooking/approved/2026-12-13_chatgpt_cooking-B/cooking-B.html（ChatGPT で制作。2026-12-13）
+   見本の値をそのまま写し、名前だけ ck- を付けた（見本の CSS にある円卓 .surface は C案のもの。B案では使わない）。見本の下の「結果を受け取る」「もう一度」は使わない */
+.ck-overlay {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  background: #fff8ec; color: #49382e; text-align: center; overflow: auto; user-select: none; -webkit-user-select: none;
+}
+.ck-overlay::backdrop { background: #fff8ec; }
+.ck-overlay:not([open]) { display: none; }
+.ck-page { min-height: 100svh; display: grid; align-content: center; justify-items: center; padding: 15px 10px 48px; font-family: var(--font-round); }
+.ck-stage { width: 320px; height: 284px; margin: auto; position: relative; isolation: isolate; }
+.ck-pomu { position: absolute; left: 40px; top: 10px; width: 240px; }
+.ck-food, .ck-star { position: absolute; display: grid; place-items: center; width: 60px; height: 49px; left: 130px; top: 117px; font-style: normal; opacity: 0; }
+.ck-food svg { width: 45px; }
+.ck-star { color: #d9871e; font-size: 27px; }
+.ck-line { font-size: 20px; font-weight: bold; color: #235549; margin: -18px 0 8px; line-height: 1.5; }
+.ck-line:focus { outline: none; }
+.ck-text { font-size: 15px; line-height: 1.65; margin: 0; }
+.ck-page :focus-visible { outline: 3px solid #77351e; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .ck-page * { animation: none !important; }
+  .ck-food { display: none; }
+}

@@ -1,23 +1,57 @@
 {% extends "base.html" %}
 {% import "_pomu.html" as pomu %}
 {% import "_steps.html" as progress %}
-{% import "_table.html" as table %}
+{% import "_round_table.html" as table %}
+{% import "_cooking.html" as cooking %}
+{#- 参加者の回答完了・回答待ち（花瓶のある円卓）
+    見本：デザインラボ 06-screens/06-waiting/approved/2026-12-13_chatgpt_waiting-table/（ChatGPT で制作。2026-12-13）
+    app.py から今渡っている値：is_organizer・admin_url・members [{name, done}]・status_url・result_url
+    A への提案の値（渡っていなくても動く）：name（自分の名前。「ご注文の控え ／ 〇〇さん」に出す）
+    static/table.js が status_url を見て、食卓を新しくし、締め切られたら結果画面へ移る -#}
 {% block title %}回答完了｜ごちまる{% endblock %}
-{% block main_class %} page-centered{% endblock %}
+{% block main_class %} tb-page{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='table.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='cooking.css') }}">
+  <script src="{{ url_for('static', filename='cooking.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='table.js') }}" defer></script>
+{% endblock %}
 {% block content %}
-{{ progress.steps(4) }}
-<div class="center-block center">
-  {# 回答の完了は「注文票を読む」ポム（キャラ＿ポム.md の「注文票の確認」） #}
-  {{ pomu.pomu("order", "done-chara") }}
-  <h1>回答ありがとうございました</h1>
-  <p>注文、たしかに受け取ったよ。<br>幹事が締め切ると、みんなの献立（結果）が出ます。</p>
-  {% if is_organizer %}
-  <a href="{{ admin_url }}" class="btn btn-primary">幹事画面へ</a>
-  {% endif %}
+{#- members は渡されないこともある（B_preview の done_organizer）。そのときは空の食卓 #}
+{%- set ms = members if members is defined else [] -%}
+{%- set answered = ms | selectattr("done") | list | length -%}
+{%- set total = ms | length -%}
+{%- set ready = total > 0 and answered == total -%}
+<div data-live="participant" data-status-url="{{ status_url if status_url is defined else '' }}"
+     data-result-url="{{ result_url if result_url is defined else '' }}">
+  {{ progress.steps(4) }}
+
+  <section class="tb-scene" aria-label="ポム">
+    <div class="tb-plate" data-pomu>{{ pomu.pomu("order") }}{% if ready %}<span class="cheer" aria-hidden="true">✦<span>✦</span></span>{% endif %}</div>
+    <div class="tb-milk"><b aria-hidden="true">ポム</b><p data-talk aria-live="polite"><span class="visually-hidden">ポム：</span>{% if ready %}みんなの希望が<br>そろったね。{% else %}注文、たしかに<br>受け取ったよ。{% endif %}</p></div>
+  </section>
+
+  <div class="ticket tb-done">
+    <div><h1 data-revealed>回答を受け付けました</h1><p>ご注文の控え{% if name is defined and name %}　／　{{ name }}さん{% endif %}</p></div>
+    <img src="{{ url_for('static', filename='img/scenes/stamp-uketsuke.png') }}" alt="受付">
+  </div>
+
+  <section class="tb-waiting" aria-labelledby="tb-place-title">
+    <div class="tb-place"><h2 id="tb-place-title">みんなの食卓</h2><b data-count>回答 {{ answered }} / {{ total }}人</b></div>
+    {{ table.tables(ms) }}
+    <p class="tb-net" data-net role="status" hidden></p>
+    <p class="tb-info" data-info role="status">幹事が締め切ると、<br>自動で結果画面に切り替わります。</p>
+    <div class="tb-actions">
+      {%- if result_url is defined %}
+      <a class="tb-btn primary" href="{{ result_url }}" data-result-btn>結果を見る</a>
+      {%- endif %}
+      {%- if is_organizer %}
+      <a class="tb-btn" href="{{ admin_url }}">幹事のページへ</a>
+      {%- endif %}
+    </div>
+    <noscript><p class="tb-info"><a href="">最新の状況を見る</a></p></noscript>
+  </section>
+
+  {{ cooking.overlay() }}
 </div>
-{# 参加者もみんなの回答状況を見られるようにする（デザイン案 ⑤、12/10）。
-   members は app.py が渡したときだけ出す（A に相談中）。渡されなければ今までどおりの表示 #}
-{% if members is defined and members %}
-{{ table.dining_table(members) }}
-{% endif %}
 {% endblock %}

@@ -1,0 +1,134 @@
+/* （担当：B 小出）回答フォームのあいさつ。デザインラボの試作 07-prototypes/interactions/2026-12-13_claude_full-flow の kit/greeting.css */
+/* あいさつ：食卓 → 呼び鈴 → ポム → 注文票（担当：B 小出）
+   見本：06-screens/02-greeting/approved/2026-12-13_chatgpt_greeting-polish/welcome-polish.html（ChatGPT で制作。2026-12-13）
+   見本の CSS をそのまま写し、名前だけ gt- を付けた（注文票やチャットの部品と、名前がぶつからないように）。
+   見本の「↻ はじめから」（再生の操作）と、見本だけの注文票の欄は使わない。注文票は、今の注文票（form.html）がそのまま広がる */
+
+/* あいさつのあいだは、注文票の画面（main）とフッターを隠す。JavaScript が動かないときは、あいさつを作らないので今のまま */
+html.gt-on main, html.gt-on .site-footer { display: none; }
+
+#gt-intro {
+  position: relative; max-width: 520px; margin: auto; overflow: hidden; isolation: isolate;
+  background: radial-gradient(ellipse at 50% 42%, #fffff6, #fff3db 80%);
+  height: clamp(550px, calc(100svh - 69px), 950px); /* 69px：ヘッダーの高さ */
+  color: #245247; text-align: center; font-family: var(--font-round);
+}
+#gt-intro button {
+  font: inherit; font-weight: bold; cursor: pointer; color: #843e24; min-height: 48px; border: 0; background: transparent;
+}
+#gt-skip { position: absolute; right: 12px; bottom: 8px; z-index: 10; font-size: 14px; padding: 0 8px; }
+
+/* 1. 食卓（真上から見たお皿・カトラリー・小枝・集まり名） */
+#gt-tabletop {
+  position: absolute; inset: 0; z-index: 7; transform-origin: center bottom;
+  background: repeating-linear-gradient(90deg, #82442806 0 1px, transparent 1px 4px), repeating-linear-gradient(#82442806 0 1px, transparent 1px 4px), radial-gradient(#fffdf0, #f8e4c5);
+}
+#gt-place { width: 72%; position: absolute; top: 48%; left: 14%; aspect-ratio: 1; transform: translateY(-50%); max-height: 70%; display: grid; place-items: center; }
+#gt-china {
+  width: 100%; aspect-ratio: 1; position: absolute; border-radius: 50%;
+  background: radial-gradient(circle, #fffdf4 52%, #efdfc6 56%, #fffaf0 59%, #fffef7 66%, #ede1cd 69%);
+  box-shadow: 0 6px 0 #cdb795, 0 13px 18px #76432440, inset 0 0 0 5px #fffdf6, inset 0 0 0 7px #c67d51;
+  animation: gt-setdown .8s both;
+}
+#gt-china::after { content: ""; position: absolute; inset: 4%; border-radius: 50%; border: 3px dotted #cf8c5f; }
+@keyframes gt-setdown { from { opacity: 0; transform: scale(1.32) rotate(-12deg); } 75% { opacity: 1; transform: scale(.98); } }
+#gt-title { position: relative; width: 78%; animation: gt-appear .85s 1.15s both; }
+#gt-title strong { font-size: clamp(20px, 5.5vw, 27px); display: block; line-height: 1.4; margin: 8px auto; overflow-wrap: anywhere; }
+#gt-title small { color: #934424; font-weight: bold; letter-spacing: 2px; }
+#gt-title svg { animation: gt-appear .7s .85s both; }
+#gt-sprig { width: 85px; display: block; margin: 0 auto 7px; }
+#gt-caption { position: absolute; top: calc(48% + min(43vw, 215px)); width: 100%; font-size: 15px; letter-spacing: 1px; animation: gt-appear .75s 1.85s both; }
+#gt-present { position: absolute; bottom: calc(52% + min(43vw, 215px)); width: 100%; color: #94502c; letter-spacing: 2px; font-size: 15px; animation: gt-appear .7s both; }
+#gt-intro .ut { position: absolute; width: 13%; height: 76%; left: -16%; filter: drop-shadow(2px 5px 2px #83612836); animation: gt-appear .65s .45s both; }
+#gt-intro .ut.right { left: 103%; animation-delay: .65s; }
+@keyframes gt-appear { from { opacity: 0; translate: 0 14px; } }
+
+/* 2. 木のカウンターと呼び鈴、受付札、調理中のポム */
+#gt-wood {
+  position: absolute; inset: 54% 0 0;
+  background: repeating-linear-gradient(90deg, #85521811 0 1px, transparent 2px 46px), repeating-radial-gradient(ellipse 6% 170% at 36% 50%, transparent 0 6px, #b87a3112 7px, transparent 8px 11px), linear-gradient(#f1cd96, #ffebc8);
+  border-top: 7px solid #be8651; box-shadow: 0 -3px 0 #f4d09f, 0 -6px 18px #90652e24;
+}
+#gt-chef { position: absolute; width: 318px; left: calc(50% - 159px); bottom: calc(46% - 218px); animation: gt-busy 2.4s ease-in-out infinite; transition: left .65s ease, scale .65s ease; transform-origin: 50% 48%; }
+#gt-chef .pomu { width: 100%; margin: 0; display: block; }
+#gt-chef .pomu-arm-right { animation-play-state: paused; }
+#gt-intro.arrive #gt-chef { animation: gt-peek 1.65s both; }
+#gt-intro.arrive #gt-chef .pomu-arm-right { animation-play-state: running; }
+#gt-intro:not(.arrive) #gt-chef { animation: gt-prep 6s ease-in-out infinite; }
+@keyframes gt-busy { 0%, 100% { transform: translateX(-89px); } 50% { transform: translate(-69px, 7px) rotate(6deg); } }
+@keyframes gt-peek { 0% { transform: translateX(-79px); } 14% { transform: translate(-64px, 10px); } 49% { transform: translateY(-173px); } 62% { transform: translateY(-147px); } 80% { transform: translateY(-151px) rotate(-5deg); } 100% { transform: translateY(-151px); } }
+@keyframes gt-prep { 0%, 100% { transform: translateX(-82px); } 24% { transform: translate(-49px, 14px) rotate(6deg); } 47% { transform: translate(-97px, -10px) rotate(-5deg); } 62%, 71% { transform: translate(-94px, -108px) rotate(-4deg); } 86% { transform: translate(-88px, 3px); } }
+#gt-bell { position: absolute; top: 54%; left: 50%; transform: translate(-50%, -32%); width: 188px; padding: 0; z-index: 3; transition: opacity .35s; }
+#gt-bell svg { width: 156px; display: block; margin: auto; filter: drop-shadow(0 7px 4px #77461738); }
+#gt-bell span { display: inline-block; background: #fff9eb; padding: 10px 20px; box-shadow: 0 3px #bd875877; border-radius: 24px; margin-top: 12px; }
+#gt-intro.arrive #gt-bell svg { animation: gt-ring .54s both; transform-origin: 50% 88%; }
+@keyframes gt-ring { 25% { transform: scaleY(.89); } 48% { transform: rotate(7deg); } 70% { transform: rotate(-5deg); } }
+#gt-sign { position: absolute; top: 9%; left: 8%; width: 84%; padding: 16px 5px; background: #fffcf3; border: 4px double #c09054; box-shadow: 0 5px #ebd2ad; transform: rotate(-2deg); transition: .35s; }
+#gt-sign small, #gt-sign strong { display: block; }
+#gt-sign strong { font-size: 22px; margin-top: 6px; overflow-wrap: anywhere; }
+#gt-intro.arrive #gt-sign { opacity: 0; translate: 0 -26px; }
+#gt-chime { opacity: 0; position: absolute; top: 37%; left: 76%; color: #b56b17; font-size: 26px; rotate: 15deg; }
+#gt-intro.arrive #gt-chime { animation: gt-shine 1.3s .23s; }
+@keyframes gt-shine { 40% { opacity: 1; translate: 0 -16px; } 100% { opacity: 0; translate: 0 -26px; } }
+#gt-mist { position: absolute; right: 12%; top: 54%; width: 50px; height: 1px; }
+#gt-mist i { position: absolute; width: 22px; height: 48px; border-radius: 50%; border-left: 4px solid #be8b5266; filter: blur(3px); animation: gt-vapor 3s infinite; opacity: 0; }
+#gt-mist i:nth-child(2) { left: 16px; animation-delay: 1.2s; }
+#gt-mist i:last-child { left: 24px; animation-delay: 2s; }
+@keyframes gt-vapor { 0% { transform: translateY(-12px); } 35% { opacity: .9; } 100% { transform: translate(-8px, -115px) rotate(27deg); opacity: 0; } }
+#gt-intro.arrive #gt-mist { display: none; }
+
+/* 3. ポムのあいさつ（ミルクの吹き出し・赤茶の名札・3つの点） */
+#gt-intro.talk #gt-chef { left: calc(22% - 159px); scale: .78; }
+#gt-intro.talk #gt-bell { opacity: 0; pointer-events: none; }
+#gt-intro.talk #gt-sign { opacity: 1; translate: 0; transform: none; top: 9%; padding: 10px 0; }
+#gt-intro.talk #gt-sign strong { font-size: 18px; margin: 2px 0 0; }
+#gt-speech {
+  position: absolute; z-index: 4; left: 41%; width: 56%; bottom: 48%; min-height: 150px; padding: 26px 12px 34px;
+  background: #fffdf8; border: 2px solid #f1d8b5; box-shadow: 0 4px #ebd2af; border-radius: 35% 35% 33% 30% / 22% 24% 24% 22%;
+  font-size: 16px; line-height: 1.55; color: #49372d; animation: gt-appear .32s both;
+}
+#gt-speech b { position: absolute; top: -12px; left: 16px; border-radius: 20px; background: #9c4324; color: #fff; padding: 3px 15px; rotate: -4deg; font-size: 14px; }
+#gt-speech::before { content: ""; position: absolute; left: -13px; top: 55%; border-bottom: 12px solid #fffdf8; border-left: 17px solid transparent; }
+#gt-speech span { display: block; text-wrap: balance; white-space: pre-line; }
+#gt-speech em { position: absolute; bottom: 10px; left: 0; width: 100%; font-style: normal; font-size: 13px; color: #984224; display: flex; align-items: center; justify-content: center; gap: 6px; height: 18px; }
+#gt-speech em i { width: 7px; height: 7px; border-radius: 100%; background: #d9c4ae; }
+#gt-speech em i.on { background: #ae482a; }
+#gt-speech em::after { content: "▸"; position: absolute; right: 17px; }
+#gt-actions { position: absolute; top: 57%; left: 7%; width: 86%; z-index: 5; perspective: 760px; }
+#gt-pass { font-size: 14px; text-decoration: underline; text-underline-offset: 4px; margin: 34px auto 0; padding: 0 8px; }
+/* 身ぶり：自己紹介で胸に手、お店選びで首をかしげ、最後は伝票へ目を向ける */
+#gt-intro .pomu-face { transform-origin: 200px 203px; }
+#gt-intro .pomu-body-group { transition: rotate .45s ease; }
+#gt-intro[data-part="1"] .pomu-body-group { rotate: -8deg; }
+#gt-intro[data-part="2"] .pomu-body-group { rotate: 5deg; }
+#gt-intro[data-part="2"] .pomu-face { translate: 0 6px; }
+#gt-intro[data-part] .pomu-arm-right { animation: none; }
+#gt-intro .hand { opacity: 0; transform-origin: 281px 233px; transition: opacity .25s, transform .55s; }
+#gt-intro[data-part="0"] .hand { opacity: 1; transform: translate(-4px, -8px); }
+#gt-intro[data-part="0"] .pomu-arm-right { opacity: 0; }
+
+/* 4. 伝票（注文票）が手前へ滑ってくる。押すと、今の注文票が同じ場所から広がる */
+#gt-slip {
+  position: relative; text-align: center; cursor: pointer; padding: 19px 10px; color: #503b2e; line-height: 24px; transform-origin: 50% 0;
+  background: repeating-linear-gradient(transparent 0 23px, #ddbb8f66 23px 24px), #fff9e9 url(/static/img/scenes/paper-cream.png) center / cover;
+  border-top: 2px dashed #ccaa7a; box-shadow: 0 4px #f1dfbb, 0 7px #c89c65, 0 12px 20px #76461c26;
+}
+#gt-slip h2 { margin: 0; text-align: center; color: #964423; line-height: 24px; font-size: 20px; }
+#gt-slip footer { margin: 10px auto; overflow-wrap: anywhere; }
+#gt-slip::after { content: "注文票を書く　›"; display: block; background: #a74526; color: #fff; border-radius: 7px; line-height: 48px; font-weight: bold; }
+#gt-slip::before { content: ""; position: absolute; right: 0; bottom: 0; border: 9px solid #e2cba6; border-bottom-color: #f7debb; border-right-color: #f7debb; }
+#gt-slip:focus-visible { outline: 3px solid #77351e; outline-offset: 3px; }
+#gt-intro :focus-visible { outline: 3px solid #77351e; outline-offset: 2px; }
+
+#gt-intro.out { animation: gt-fade .38s both; }
+@keyframes gt-fade { to { opacity: 0; scale: .96; } }
+
+@media (max-height: 700px) {
+  #gt-intro.talk #gt-sign { opacity: 0; }
+  #gt-speech { min-height: 140px; }
+}
+/* 動きを減らす設定：絵は止めたまま。ボタンで先へ進む（自動では進まない） */
+@media (prefers-reduced-motion: reduce) {
+  #gt-intro, #gt-intro * { animation: none !important; transition: none !important; }
+  #gt-intro.arrive #gt-chef { transform: translateY(-151px); }
+}

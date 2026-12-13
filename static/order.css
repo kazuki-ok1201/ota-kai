@@ -1,0 +1,258 @@
+/* 入力の流れとチャットの見た目（担当：B 小出）。全画面で読む（見出しの書体は全画面、ほかは使う画面だけに効く名前）
+   デザインラボの試作 07-prototypes/interactions/2026-12-13_claude_chat-notebook の kit/world.css から移したもの
+   参考サイトの見た目の要素を、料理店の言葉に置きかえたもの：
+   - 濃い帯のテロップ → 黒板メニューの帯（.tele。scenes.css にある）
+   - キャラクターの後ろで形が変わる影絵 → ポムの後ろの、雲・伝票・お皿の形（.stage-blob）
+   - 画像の窓 → 料理のイラスト（.float-dish、トップのお皿）
+   色・文字・ボタン・入力欄は style.css のものを使う */
+
+:root {
+  --paper: #fffdf6;          /* 伝票の紙 */
+  --rule: #efe4d2;           /* 伝票の罫線（入力欄の枠より薄く） */
+  --field: #cdb99c;          /* 伝票の記入欄の枠（罫線より濃く、入力できる場所だと分かるように） */
+  --stamp: #b7412a;          /* 判子の朱色（飾りの色。白地と約5.6:1） */
+}
+
+/* ---- 見出しの書体：丸ゴシック（端末に入っている書体だけを使う。外部のフォントは読み込まない）----
+   Mac・iPhone：ヒラギノ丸ゴ／Windows（Office 入り）：HG丸ｺﾞｼｯｸM-PRO／どちらもない端末：今のゴシック */
+:root {
+  --font-round: "Hiragino Maru Gothic ProN", "ヒラギノ丸ゴ ProN", "HG丸ｺﾞｼｯｸM-PRO", "HGMaruGothicMPRO",
+    "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+}
+main h1, main h2, .tele, .order-title, .ticket-to, .scene__label { font-family: var(--font-round); }
+
+/* ---- 料理のイラストが、奥行きを変えてただよう ---- */
+.float-dish { position: absolute; width: var(--fs, 72px); height: auto; pointer-events: none; user-select: none; }
+/* 料理の絵は span の中の img（img に style を書かないため。app.py の inline_static） */
+.float-dish > img { display: block; width: 100%; height: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .float-dish { animation: dish-float var(--fp, 4.2s) ease-in-out var(--fd, 0s) infinite alternate; }
+}
+@keyframes dish-float {
+  from { translate: 0 calc(var(--fa, 8px) * -1); rotate: calc(var(--fr, 0deg) - 3deg); }
+  to { translate: 0 var(--fa, 8px); rotate: calc(var(--fr, 0deg) + 3deg); }
+}
+
+/* ==== 回答フォーム：あいさつ（全画面の場面）→ 注文票 ==== */
+
+/* ポムと後ろの形（あいさつと注文票で同じもの。位置と大きさ、形、ポーズが変わる） */
+.order-stage { position: relative; width: 200px; aspect-ratio: 1; margin: 0 auto; }
+.stage-blob { position: absolute; inset: -6%; width: 112%; height: 112%; overflow: visible; }
+.order-stage .pomu { position: absolute; inset: 4% 4% 0 4%; width: 92%; height: 96%; }
+.order-stage .float-dish { z-index: 2; }
+.js .order-steps.is-open .order-stage .float-dish { display: none; }
+
+/* あいさつ：画面の上にポム、下に黒板の帯のせりふ */
+.js .order-steps:not(.is-open) { justify-content: space-between; gap: 16px; padding-bottom: 8px; }
+.js .order-steps:not(.is-open) .order-stage { width: min(220px, 56vw); margin-top: 28px; }
+.greeting { text-align: left; }
+.greeting-say { margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.greeting-say::before { content: none; }
+.greeting-say p { margin: 0; }
+.greeting-say .tele { font-size: 16px; line-height: 1.75; }
+.greeting-say .tele > span { padding: .18em .55em; }
+.greeting-title { margin: 0 0 .5em !important; }
+.greeting-title .tele { font-size: 28px; line-height: 1.5; }
+.greeting-next { margin-top: 12px !important; color: var(--muted); }
+.greeting .btn { margin-top: 20px; }
+@media (min-width: 768px) { .greeting-title .tele { font-size: 36px; } }
+
+/* ポムの言葉のストーリー（story.js）：1行ずつ、帯が出て、文字が1字ずつ出る。あいさつは、ぜんぶ出たら「注文票を書く」 */
+.story-line { visibility: hidden; }
+.story-line.is-shown { visibility: visible; animation: story-band .26s cubic-bezier(.2, .7, .3, 1); }
+.story-ch { opacity: 0; transition: opacity .12s ease; }
+.story-ch.on { opacity: 1; }
+.is-telling [data-story-wait] { visibility: hidden; opacity: 0; }
+.is-told [data-story-wait] { animation: story-rise .45s cubic-bezier(.2, .7, .3, 1); }
+@keyframes story-band { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes story-rise { from { opacity: 0; transform: translateY(12px); } }
+
+/* 注文票の場面：ポムは伝票の右上で、伝票を持つ */
+.js .order-steps.is-open { position: relative; padding-top: 8px; }
+.js .order-steps.is-open .order-stage {
+  position: absolute; z-index: 3; right: -8px; top: -4px; width: 112px; margin: 0;
+}
+
+/* ---- 伝票（注文票）----
+   罫線は 24px おき。文字が罫線の上に乗るように、中の高さをすべて 24px の倍数にそろえる
+   - 見出し・ラベル・説明・エラー：1行（24px）
+   - 入力欄・予算の欄・ボタン：2行（48px。押す場所 48px を守る）
+   - 欄と欄のあいだ：1行あける */
+.ticket {
+  --line: 24px;
+  position: relative; background: var(--paper); border: 0; border-radius: 4px 4px 10px 10px;
+  padding: var(--line) 18px var(--line); box-shadow: 0 10px 24px rgba(69, 61, 51, .12), 0 1px 0 var(--border);
+  /* 罫線の下に、紙の質感（512px の画像を 256px で敷き詰める） */
+  background-image:
+    repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--rule) calc(var(--line) - 1px) var(--line)),
+    url(/static/img/scenes/paper-cream.png);
+  background-size: auto, 256px 256px;
+  background-position: 0 var(--line), 0 0;
+  line-height: var(--line);
+}
+/* 上の辺のミシン目 */
+.ticket::before {
+  content: ""; position: absolute; left: 0; right: 0; top: -6px; height: 12px;
+  background: radial-gradient(circle at 6px 6px, var(--bg) 0 4px, transparent 4.5px) 0 0 / 14px 12px repeat-x;
+}
+.ticket::after {
+  content: ""; position: absolute; left: 10px; right: 10px; top: 11px; border-top: 2px dashed var(--field); opacity: .6;
+}
+.ticket-head { display: flex; align-items: flex-end; gap: 0 12px; flex-wrap: wrap; padding-right: 96px; margin: 0; }
+.ticket .order-title { margin: 0; font-size: 22px; line-height: var(--line); letter-spacing: .3em; color: var(--accent); }
+.ticket-to { margin: 0; font-size: 16px; line-height: var(--line); color: var(--text); }
+.ticket-to span { color: var(--muted); }
+.ticket .muted { margin: 0; padding-right: 96px; line-height: var(--line); }
+.ticket-row { position: relative; padding: var(--line) 0 0; }
+.ticket .label { margin: 0; line-height: var(--line); }
+.ticket .input {
+  height: calc(var(--line) * 2); min-height: calc(var(--line) * 2); padding: 0 48px 0 12px; line-height: 1;
+  background: #fff; border-color: var(--field);
+}
+.ticket .input:focus { border-color: var(--accent); }
+.ticket .error { margin: 0; line-height: var(--line); }
+/* 書き終えた欄の判子（✓）。色だけで伝えないよう、印の形で出す */
+.ticket-check {
+  position: absolute; right: 10px; top: calc(var(--line) * 2 + 9px); width: 30px; height: 30px; border-radius: 50%;
+  border: 2px solid var(--stamp); color: var(--stamp); display: grid; place-items: center;
+  font-size: 16px; font-weight: bold; line-height: 1; transform: rotate(-12deg) scale(0); opacity: 0; pointer-events: none;
+}
+.ticket-row.is-filled .ticket-check { transform: rotate(-12deg) scale(1); opacity: .9; }
+@media (prefers-reduced-motion: no-preference) {
+  .ticket-check { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1), opacity .2s ease; }
+}
+
+/* 予算：伝票のチェック欄（中身は今のラジオボタン）。2列 × 2行、行のあいだを1行あけて 5行ぶん */
+.ticket .choice-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--line) 10px; }
+.ticket .choice { display: block; position: relative; }
+.ticket .choice span {
+  position: relative; display: flex; align-items: center; gap: 8px; height: calc(var(--line) * 2); min-height: 0;
+  padding: 0 10px; border-radius: 8px; border: 2px solid var(--field); background: #fff; color: var(--text); line-height: 1;
+}
+.ticket .choice span::before {
+  content: ""; width: 18px; height: 18px; border: 2px solid var(--text); border-radius: 3px; flex-shrink: 0; background: #fff;
+}
+.ticket .choice input:checked + span { background: #fff; color: var(--text); border-color: var(--stamp); font-weight: bold; }
+.ticket .choice input:checked + span::before {
+  content: "✓"; display: grid; place-items: center; color: var(--stamp); font-size: 15px; line-height: 1; border-color: var(--stamp);
+}
+.ticket .choice input:checked + span::after {
+  content: ""; position: absolute; left: 6px; top: 50%; width: 30px; height: 30px; margin-top: -15px;
+  border: 3px solid var(--stamp); border-radius: 50%; transform: rotate(-12deg);
+}
+.ticket .choice input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-light); }
+
+/* 鉛筆（飾り） */
+.ticket-pencil { position: absolute; right: -10px; bottom: -26px; width: 92px; height: auto; pointer-events: none; transform: rotate(8deg); }
+.ticket .btn {
+  position: relative; z-index: 1; width: calc(100% - 70px);
+  height: calc(var(--line) * 2); min-height: 0; margin-top: var(--line); padding: 0 12px; line-height: calc(var(--line) * 2);
+}
+
+/* 受付の瞬間のポム（絵） */
+.pomu-receive { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+/* 受付の判子（送るときに押される） */
+.ticket-stamp {
+  position: absolute; z-index: 4; right: 22px; top: 54px; width: 108px; height: 108px; pointer-events: none;
+  display: none; opacity: .92; transform: rotate(-14deg);
+}
+/* 押すまでは置かない（大きくした判子が画面の横幅を広げ、スマホで画面が縮むのを防ぐ） */
+.ticket.is-stamped .ticket-stamp { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .ticket.is-stamped .ticket-stamp { animation: stamp-press .32s cubic-bezier(.5, 0, .75, 0) both; }
+  .ticket.is-stamped { animation: ticket-thump .32s ease .28s; }
+}
+@keyframes stamp-press { from { opacity: 0; transform: rotate(-14deg) scale(1.8); } 40% { opacity: .92; } }
+@keyframes ticket-thump { 40% { transform: translateY(2px) scale(.995); } }
+/* 飾りや判子が横にはみ出しても、横に動く画面にしない。
+   スマホでは、はみ出した分だけ画面が縮み、ページをまたぐ切り替えが止まってしまうため。
+   html と body の両方に付ける（片方だけだと、画面全体への指定に置き換わり、スマホでは効かない） */
+html, body { overflow-x: clip; }
+
+/* JavaScript が動かないとき：今までどおり縦に並べる（ポムは小さく、伝票の飾りだけ付く） */
+html:not(.js) .order-stage { width: 140px; }
+html:not(.js) .ticket-check, html:not(.js) .ticket-stamp { display: none; }
+
+/* ==== トップ（場面の絵を、料理のイラストに）==== */
+.v-dish__plate { display: grid; place-items: center; background-image: none; }
+.v-dish__plate img { width: 74%; height: auto; }
+.hero-dishes { position: absolute; inset: 0; pointer-events: none; }
+.mode-off .hero-dishes { display: none; }
+/* 「グループを作る」の場面も、伝票の紙面にそろえる */
+.scene--form .ticket { margin-top: 12px; }
+.scene--form .ticket .btn { width: 100%; }
+
+/* ==== チャット：注文を聞くポム ====
+   上から：さっきの質問（うすい帯）→ 自分の答え（伝票の書き取り）→ ポムと今の言葉（帯）→ 答える伝票 */
+.chat-scene { display: flex; flex-direction: column; gap: 16px; margin-bottom: 24px; }
+.chat-thread { display: flex; flex-direction: column; gap: 14px; }
+.chat-prev { margin: 0; }
+.chat-prev .tele { font-size: 14px; line-height: 1.75; margin: 0 0 .25em; }
+.chat-prev .tele > span { background: var(--muted); padding: .15em .5em; }
+/* 自分の答え：伝票の書き取り */
+.chat-slip {
+  position: relative; align-self: flex-end; max-width: 84%; margin: 0;
+  padding: 14px 16px 10px; border-radius: 3px 3px 8px 8px;
+  background: var(--paper) url(/static/img/scenes/paper-cream.png) 0 0 / 256px 256px;
+  box-shadow: 0 6px 14px rgba(69, 61, 51, .12), 0 1px 0 var(--border); transform: rotate(-1.2deg);
+}
+.chat-slip::before {
+  content: ""; position: absolute; left: 0; right: 0; top: -4px; height: 8px;
+  background: radial-gradient(circle at 5px 4px, var(--bg) 0 3px, transparent 3.5px) 0 0 / 11px 8px repeat-x;
+}
+.chat-slip__label { margin: 0; font-size: 14px; font-weight: bold; letter-spacing: .25em; color: var(--accent); font-family: var(--font-round); }
+.chat-slip__line { margin: 0; white-space: pre-wrap; border-bottom: 1px dashed var(--field); line-height: 1.9; }
+.chat-slip.is-new { animation: slip-in .35s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes slip-in { from { opacity: 0; transform: translateY(14px) rotate(-1.2deg); } }
+/* ポムと今の言葉 */
+.chat-now { display: flex; align-items: flex-start; gap: 12px; }
+.order-stage.chat-stage { width: 104px; flex-shrink: 0; margin: 0; }
+.chat-say { flex: 1; min-width: 0; margin: 0; padding-top: 10px; }
+.chat-say .tele { font-size: 16px; line-height: 1.75; margin: 0 0 .3em; }
+.chat-say .tele > span { padding: .18em .55em; }
+/* 答える伝票（注文票と同じ紙と罫線） */
+.chat-answer { position: relative; }
+/* 「ひとつ前の質問へ」は伝票の上、右寄せ（見出しと横に並べると、スマホで重なるため） */
+.chat-back { display: flex; justify-content: flex-end; margin: -8px 0 4px; }
+.chat-back__btn {
+  min-height: 48px; padding: 0 6px; border: 0; background: none; cursor: pointer;
+  font: inherit; font-weight: bold; color: var(--accent); text-decoration: underline; text-underline-offset: 3px;
+}
+.chat-back__btn:focus-visible { outline: 3px solid var(--accent-light); outline-offset: 2px; border-radius: 4px; }
+.chat-input.ticket { position: relative; display: flex; flex-direction: column; padding-bottom: var(--line); margin: 0; }
+.chat-input .ticket-head { order: -2; }
+.chat-input .order-title { letter-spacing: .08em; }
+.chat-input .choice-block { order: -1; margin: var(--line) 0 0; }
+.chat-input .text-block { margin-top: var(--line); }
+.chat-input .input-caption { margin: 0; line-height: var(--line); }
+.chat-input .text-row { gap: 8px; }
+.chat-input .input { padding-right: 12px; }
+/* 「ことばで伝える」：枠を超えたら下へ折り返す。高さは罫線1行（24px）ずつ伸びる（48・72・96…。最大7行ぶん） */
+.chat-input .text-row { align-items: flex-end; }
+.chat-input textarea.chat-text {
+  display: block; height: calc(var(--line) * 2); min-height: calc(var(--line) * 2); max-height: calc(var(--line) * 7);
+  padding: 10px 12px; line-height: var(--line); resize: none; overflow-y: hidden; font-family: inherit; overflow-wrap: anywhere;
+}
+.chat-input textarea.chat-text.is-full { overflow-y: auto; }
+.chat-input .btn-send { width: auto; margin: 0; padding: 0 18px; }
+.chat-input .error { margin: 0; }
+/* 札（お品書きの札）：見た目は 40px、押せる高さは 48px。罫線 2行ぶん */
+.menu-tags { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.menu-tag { position: relative; display: block; height: calc(var(--line) * 2); padding: 4px 0; margin: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.menu-tag input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.menu-tag span {
+  position: relative; display: flex; align-items: center; height: 40px; padding: 0 14px;
+  border: 2px solid var(--field); border-radius: 6px; background: #fff; color: var(--text); line-height: 1;
+}
+.menu-tag:hover span { border-color: var(--accent); }
+.menu-tag input:checked + span { border-color: var(--stamp); font-weight: bold; padding-left: 40px; }
+.menu-tag input:checked + span::before {
+  content: "✓"; position: absolute; left: 8px; top: 50%; width: 24px; height: 24px; margin-top: -12px;
+  display: grid; place-items: center; border: 2px solid var(--stamp); border-radius: 50%;
+  color: var(--stamp); font-size: 13px; transform: rotate(-12deg);
+}
+.menu-tag input:focus-visible + span, button.menu-tag:focus-visible span { box-shadow: 0 0 0 3px var(--accent-light); border-color: var(--accent); }
+button.menu-tag:focus-visible { outline: none; }
+/* 送るとき：答える伝票を少し下げ、ポムが考える */
+.chat-scene.is-sending .chat-answer { opacity: .55; transition: opacity .2s ease; }

@@ -46,6 +46,27 @@ DUMMY = {
         "buttons": ["特にない", "辛いもの", "生もの"],
         "placeholder": "例：お寿司は苦手",
     },
+    # チャット（注文メモ帳）：A への提案の値（reply・question・memo・accepted・retry）を渡したとき
+    "chat_memo": {
+        "messages": [],
+        "reply": "なるほど。焼肉・ホルモンが気になって、中華は避けたい気分なんだね。",
+        "question": "避けたいものはあるかな。なければ「特にない」を押してね。",
+        "buttons": ["特にない", "居酒屋", "和食", "中華", "焼肉・ホルモン", "カフェ・スイーツ"],
+        "placeholder": "例：焼肉かな、でも中華は無理",
+        "back_url": "/preview/chat_memo",
+        "memo": [{"label": "食べたいもの", "text": "焼肉かな、でも中華は無理"}],
+        "accepted": True,
+    },
+    "chat_retry": {
+        "messages": [],
+        "reply": "ごめんね、うまく読み取れなかったよ。",
+        "question": "今日は、どんなごはんにしようか。ボタンでも文章でも大丈夫だよ。",
+        "buttons": ["なんでもいい", "居酒屋", "和食", "中華", "焼肉・ホルモン", "カフェ・スイーツ"],
+        "placeholder": "例：焼肉かな、でも中華は無理",
+        "back_url": "",
+        "memo": [],
+        "retry": True,
+    },
     "confirm": {
         "genres": [
             {"code": "G008", "name": "焼肉・ホルモン", "rating": 2, "estimated": False},
@@ -73,6 +94,17 @@ DUMMY = {
         ],
     },
     "done_organizer": {"is_organizer": True, "admin_url": "/admin/dummy-token"},
+    # 待機画面：A への提案の値（name）を渡したとき。全員の回答がそろったとき
+    "done_named": {
+        "is_organizer": False,
+        "admin_url": "",
+        "name": "小出",
+        "members": [
+            {"name": "大森", "done": True},
+            {"name": "小出", "done": True},
+            {"name": "太田", "done": True},
+        ],
+    },
     "admin": {
         "group_name": "ゼミの打ち上げ",
         "answer_url": "https://example.ngrok.app/g/a8Kx2pQz",
@@ -88,6 +120,14 @@ DUMMY = {
         "answer_url": "https://example.ngrok.app/g/a8Kx2pQz",
         "members": [],
         "can_close": False,
+    },
+    # 幹事のページ：13人（6席までの卓が3つ）。名前は20字まで
+    "admin_many": {
+        "group_name": "ゼミの打ち上げ",
+        "answer_url": "https://example.ngrok.app/g/a8Kx2pQz",
+        "members": [{"name": n, "done": i % 3 != 2} for i, n in enumerate(
+            ["大森", "小出", "太田", "佐藤", "鈴木", "高橋", "田中", "伊藤", "渡辺", "山本", "中村", "小林", "とても長い名前の参加者さんですよ"])],
+        "can_close": True,
     },
     "result": {
         "station": "新宿",
@@ -166,14 +206,18 @@ TEMPLATES = {
     "form": "form.html",
     "form_error": "form.html",
     "chat": "chat.html",
+    "chat_memo": "chat.html",
+    "chat_retry": "chat.html",
     "confirm": "confirm.html",
     "confirm_str": "confirm.html",
     "confirm_none": "confirm.html",
     "confirm_plate": "confirm_plate.html",  # 確認画面の予備案（案1：お皿を手前・奥に動かす）
     "done": "done.html",
     "done_organizer": "done.html",
+    "done_named": "done.html",
     "admin": "admin.html",
     "admin_empty": "admin.html",
+    "admin_many": "admin.html",
     "result": "result.html",
     "result_edge": "result.html",
     "result_empty": "result.html",

@@ -1,43 +1,153 @@
 {% extends "base.html" %}
-{% import "_usagi.html" as chara %}
+{% import "_pomu.html" as pomu %}
 {% import "_steps.html" as progress %}
+{#- 注文メモ帳のチャット（デザインラボの試作 07-prototypes/interactions/2026-12-13_claude_chat-notebook）。
+    app.py から今渡っている値：messages・buttons・placeholder・back_url
+    A への提案の値（渡っていなくても動く）：
+      reply・question：ポムの返事と次の質問を分けたもの（ないときは messages の最後の文を、まとめて丸窓に出す）
+      memo：受け取った答えの一覧 [{label, text}]（ないときは、注文メモ帳と伝票の番号を出さない）
+      accepted：今の答えを受け取れたか（ポムが紙を抱える） retry：読み取れなかったか（首をかしげる。Issue #56） -#}
 {% block title %}チャット｜ごちまる{% endblock %}
+{#- calm：注文票からチャットへ・チャットの中では、ページを滑らせず、ポム・丸窓・伝票をその場に置いたまま入れ替える（vt.css） #}
+{% block vt %}calm{% endblock %}
+{% block header_class %} nb-header{% endblock %}
+{% block header_extra %}
+{%- if memo is defined %}
+    <a class="nb-book-open" href="#memo-book" aria-haspopup="dialog" aria-controls="memo-book">
+      <svg viewBox="0 0 26 32" fill="none" aria-hidden="true"><g transform="rotate(-6 13 16)"><rect x="3" y="4" width="21" height="26" rx="3" fill="#b45b38"/><rect x="5" y="3" width="18" height="25" rx="2" fill="#fff6dc" stroke="#a9512f"/><path d="M3 8h5M3 14h5M3 20h5M3 25h5M11 10h8M11 15h8M11 20h6" stroke="#9c482d" stroke-width="1.6" stroke-linecap="round"/></g></svg>
+      注文メモ帳<span class="nb-tally"><span class="visually-hidden">（</span>{{ memo | length }}<span class="visually-hidden">件）</span></span>
+    </a>
+{%- endif %}
+{% endblock %}
+{% block main_class %} nb-main{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='scenes.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='notebook.css') }}">
+  <script src="{{ url_for('static', filename='story.js') }}"></script>
+  <script src="{{ url_for('static', filename='scenes.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='notebook.js') }}" defer></script>
+  {#- JavaScript なし：注文メモ帳は、ページのいちばん下に、ふつうの一覧として出す #}
+  <noscript><style>.nb-book { display: block; position: static; inset: auto; margin: 32px auto 0; box-shadow: none; } .nb-book__close { display: none; }</style></noscript>
+{% endblock %}
 {% block content %}
-{{ chara.usagi_symbols() }}
+{#- 返事と質問：A の値があれば使う。なければ、今の messages の最後の文（返事＋次の質問）を、まとめて質問として出す #}
+{%- if question is defined %}{% set q = question %}{% set r = reply or "" -%}
+{%- else %}{% set q = messages[-1].text if messages else "" %}{% set r = "" %}{% endif -%}
+{%- set kinds = ["なんでもいい", "特にない", "どれでもない", "どれでもいい"] -%}
+{%- if "なんでもいい" in buttons %}{% set mode = "food" -%}
+{%- elif "特にない" in buttons %}{% set mode = "dislike" -%}
+{%- elif "どれでもない" in buttons %}{% set mode = "ask_back" -%}
+{%- else %}{% set mode = "pick_one" %}{% endif -%}
+{%- set genres = buttons | reject("in", kinds) | list -%}
+{%- set lines = q.replace("？", "？\n").replace("。", "。\n").split("\n") | map("trim") | select | list -%}
 {{ progress.steps(2) }}
-<div class="chat-log">
-  {% for m in messages %}
-  <div class="bubble-row {{ 'from-user' if m.from == 'user' else 'from-bot' }}">
-    {% if m.from != 'user' %}{{ chara.pomu_avatar("bot-avatar") }}{% endif %}
-    <p class="bubble">{{ m.text }}</p>
+
+{# 場面の途中で替えるポムのポーズ。_pomu.html の SVG を一度だけ書き、notebook.js がここから読む #}
+{% for state in ["asking", "listening", "thinking"] %}
+<template data-pomu="{{ state }}">{{ pomu.pomu(state) }}</template>
+{% endfor %}
+
+<div class="nb-chat" data-chat-scene data-mode="{{ mode }}"{% if accepted %} data-accepted{% endif %}{% if arrived %} data-arrived{% endif %}{% if retry %} data-retry{% endif %}>
+  <section class="nb-scene" aria-label="ポム">
+    <div class="order-stage nb-plate vt-pomu" aria-hidden="true">{{ pomu.pomu("asking") }}</div>
+    <div class="nb-milk" tabindex="0" role="button" aria-label="ポムのせりふを、すぐに全部出す">
+      <b class="nb-tag" aria-hidden="true">ポム</b>
+      {%- if r %}
+      <p class="nb-ack"><span class="visually-hidden">ポム：</span>{{ r }}</p>
+      {%- endif %}
+      <p class="nb-lines" data-story data-story-speed="fast"><span class="visually-hidden">ポム：</span>
+        {%- for line in lines %}<span class="tele"><span>{{ line }}</span></span>{% endfor -%}
+      </p>
+    </div>
+  </section>
+
+  <div class="nb-answer">
+    {%- if back_url %}
+    <form method="post" action="{{ back_url }}" class="chat-back"><button type="submit" class="chat-back__btn">‹ ひとつ前の質問へ</button></form>
+    {%- endif %}
+    <div class="nb-stack">
+      {#- 文の欄と送信ボタンを、選択肢より先に書く（Enter キーで送るとき、ブラウザはフォームの中で最初の送信ボタンを使うため） #}
+      <form method="post" class="chat-input ticket nb-order" id="nb-order">
+        <div class="nb-print"><p class="order-title">本日のご注文</p>{% if memo is defined %}<span class="nb-num">No. {{ "%02d" | format(memo | length + 1) }}</span>{% endif %}</div>
+        <p class="nb-note"><span>ご注文をどうぞ</span></p>
+
+        {%- if mode in ["food", "dislike"] %}
+        <div class="nb-field">
+          <label for="nb-words" class="input-caption">{{ "食べたいもの" if mode == "food" else "避けたいもの" }}</label>
+          <textarea id="nb-words" name="text" class="input chat-text" rows="1" maxlength="200"
+                    placeholder="{{ placeholder if mode == 'food' else '例：辛いもの' }}" autocomplete="off"
+                    data-chat-text data-error-id="chat-error" aria-describedby="chat-error"></textarea>
+        </div>
+        <p id="chat-error" class="error nb-error" role="alert" hidden>{{ "ことばで教えてくれる？ ボタンでも選べるよ。" }}</p>
+        <div class="nb-actions">
+          <button type="submit" class="btn btn-primary btn-send nb-send">ポムに伝える</button>
+          {%- if mode == "food" %}
+          <button type="submit" name="button" value="なんでもいい" class="nb-btn nb-any" data-offer-menu>なんでもいい</button>
+          {%- else %}
+          <button type="submit" name="button" value="特にない" class="nb-btn nb-any">特にない</button>
+          {%- endif %}
+        </div>
+        <details class="nb-menu"{% if retry %} data-highlight{% endif %}>
+          <summary class="nb-menu__open">お品書きから選ぶ</summary>
+          <div class="nb-print nb-menu__head"><h2 class="nb-menu__title" tabindex="-1">お品書き</h2><span class="nb-count" aria-live="polite">いくつでも</span></div>
+          <div class="nb-tags">
+            {%- for g in genres %}
+            <label class="menu-tag"><input type="checkbox" name="button" value="{{ g }}"><span>{% for p in g.split("・") %}{{ p }}{% if not loop.last %}・<wbr>{% endif %}{% endfor %}</span></label>
+            {%- endfor %}
+          </div>
+          <button type="button" class="nb-link nb-extra" aria-controls="nb-words" aria-expanded="false" hidden>＋ことばを添える</button>
+          <p class="error nb-error nb-menu__error" role="alert" hidden></p>
+          <div class="nb-menu__actions">
+            <button type="submit" class="btn btn-primary nb-decide">決定</button>
+            <div class="nb-bottom">
+              {%- if mode == "food" %}
+              <button type="submit" name="button" value="なんでもいい" class="nb-link nb-omit">おまかせする</button>
+              {%- else %}
+              <button type="submit" name="button" value="特にない" class="nb-link nb-omit">特にない</button>
+              {%- endif %}
+              <button type="button" class="nb-link nb-close" hidden>とじる</button>
+            </div>
+          </div>
+        </details>
+        {%- else %}
+        <div class="nb-single">
+          {%- for b in buttons %}
+          <button type="submit" name="button" value="{{ b }}" class="nb-btn">{% for p in b.split("・") %}{{ p }}{% if not loop.last %}・<wbr>{% endif %}{% endfor %}</button>
+          {%- endfor %}
+        </div>
+        {%- if mode == "pick_one" %}
+        <details class="nb-add">
+          <summary class="nb-link">＋ことばを添える</summary>
+          <div class="nb-field">
+            <label for="nb-words" class="input-caption">添えることば（札を押すと、いっしょに届くよ）</label>
+            <textarea id="nb-words" name="text" class="input chat-text" rows="1" maxlength="200"
+                      placeholder="ひとことあれば、ここに" autocomplete="off" data-chat-text data-error-id="chat-error"></textarea>
+          </div>
+        </details>
+        <p id="chat-error" class="error nb-error" role="alert" hidden>札を1つ選んでね。</p>
+        {%- endif %}
+        {%- endif %}
+      </form>
+    </div>
   </div>
-  {% endfor %}
 </div>
 
-<form method="post" class="chat-input">
-  {# 文章の欄と送信ボタンを、選択肢より先に書く。
-     Enterキーで送るとき、ブラウザはフォームの中で最初の送信ボタンを使うため。
-     見た目の順番（選択肢が上）は style.css で入れ替えている #}
-  {# 選択肢と自由入力を同じくらい目立たせる（自由入力は、文章から好みを読み取る見せ場） #}
-  <div class="text-block">
-    <p class="input-caption">ことばで伝える</p>
-    <div class="text-row">
-      <input type="text" name="text" class="input" maxlength="200" aria-label="ことばで伝える"
-             placeholder="{{ placeholder or '例：焼肉かな、でも中華は無理' }}" autofocus autocomplete="off"
-             data-chat-text data-error-id="chat-error">
-      <button type="submit" class="btn btn-primary btn-send">送信</button>
-    </div>
-  </div>
-  <p id="chat-error" class="error" hidden>メッセージを入力するか、ボタンを選んでください</p>
-  {% if buttons %}
-  <div class="choice-block">
-    <p class="input-caption">ボタンで選ぶ</p>
-    <div class="choice-row">
-      {% for b in buttons %}
-      <button type="submit" name="button" value="{{ b }}" class="btn btn-choice">{{ b }}</button>
-      {% endfor %}
-    </div>
-  </div>
-  {% endif %}
-</form>
+{%- if memo is defined %}
+<dialog class="nb-book" id="memo-book" aria-labelledby="memo-book-title">
+  <header class="nb-book__head">
+    <h2 id="memo-book-title">注文メモ帳 <span class="nb-book__total">{{ memo | length }}件</span></h2>
+    <button type="button" class="nb-link nb-book__close">とじる ×</button>
+  </header>
+  {%- if memo %}
+  <ol class="nb-book__list">
+    {%- for m in memo %}
+    <li class="chat-slip"><p class="chat-slip__label"><span>{{ m.label }}</span><span>No. {{ "%02d" | format(loop.index) }}</span></p><p class="chat-slip__line">{{ m.text }}</p></li>
+    {%- endfor %}
+  </ol>
+  {%- else %}
+  <p class="nb-book__empty">まだメモはないよ。<br>答えたことを、ここにまとめるね。</p>
+  {%- endif %}
+</dialog>
+{%- endif %}
+
 {% endblock %}

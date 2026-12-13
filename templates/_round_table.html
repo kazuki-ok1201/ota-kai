@@ -1,0 +1,37 @@
+{#- みんなの食卓（花瓶のある木の円卓）。参加者の待機画面と幹事のページで共通に使う（担当：B 小出）
+    見本：06-screens/06-waiting/approved/2026-12-13_chatgpt_waiting-table/index.html（ChatGPT で制作。2026-12-13）
+    渡る値：members [{name, done}]（app.py の done()・admin() が渡す形と同じ）。答えの中身（料理や好み）は出さない
+    - 1卓は 6 席まで。7〜12人は2卓（見本どおり）。13人以上は、6席までの卓を増やす（見本にはない。組み込みで決めた）
+    - 回答済み：赤茶の縁の皿と ✓、「回答済み」。回答中：点線の席、「回答中」。色だけでなく文字でも分かる
+    - static/table.js が、status の値で描き直す（JavaScript がないときは、この形のまま）
+    デザインラボの試作 07-prototypes/interactions/2026-12-13_claude_full-flow の templates/_round_table.html -#}
+{%- macro vase() -%}
+<svg class="vase" viewBox="0 0 80 92" aria-hidden="true"><ellipse cx="40" cy="74" rx="33" ry="11" fill="#935a32" opacity=".18"/><ellipse cx="40" cy="71" rx="30" ry="11" fill="#fff7dd" stroke="#c59b65" stroke-width="2" stroke-dasharray="3 3"/><path fill="none" stroke="#48654b" stroke-width="3" d="M39 56L17 29M39 54L43 15M42 52L63 29"/><path fill="#58815e" d="M38 50Q9 51 6 39Q24 32 38 50M43 48Q65 32 75 41Q65 54 43 48M31 32Q14 20 24 9Q37 21 31 32M50 29Q49 10 63 8Q64 19 50 29"/><path d="M28 44Q32 50 25 58Q15 79 40 79Q65 79 55 58Q48 49 52 44Z" fill="#9ac4bb" stroke="#537a70" stroke-width="2"/><path d="M27 44H53M24 64Q40 69 56 64" stroke="#fffae5" stroke-width="5" stroke-linecap="round"/>
+{%- for x, y, c in [(17, 28, "#fffef2"), (42, 16, "#e98059"), (63, 29, "#fffbee")] %}<g transform="translate({{ x }} {{ y }})">{% for r in [0, 60, 120, 180, 240, 300] %}<ellipse cy="-7" rx="5" ry="7" fill="{{ c }}" transform="rotate({{ r }})"/>{% endfor %}<circle r="5" fill="#f2b638"/></g>{% endfor %}</svg>
+{%- endmacro -%}
+{%- set POSITIONS = [[], [[50, 79]], [[29, 50], [71, 50]], [[29, 34], [71, 34], [50, 72]], [[31, 32], [69, 32], [31, 68], [69, 68]], [[34, 23], [66, 23], [20, 53], [80, 53], [50, 77]], [[34, 22], [66, 22], [17, 50], [83, 50], [34, 78], [66, 78]]] -%}
+{%- macro tables(members) -%}
+{%- set n = members | length -%}
+{%- set count = ((n + 5) // 6) if n > 6 else 1 -%}
+{%- set ns = namespace(start=0) -%}
+<div class="tb-table" data-table>
+{%- if n == 0 %}
+  <section><div class="board round seats0"><div class="surface"></div>{{ vase() }}</div></section>
+{%- endif %}
+{%- for k in range(count if n else 0) %}
+  {%- set size = (n // count) + (1 if k < n % count else 0) %}
+  <section>
+    {%- if count > 1 %}<h3>テーブル {{ k + 1 }}</h3>{% endif %}
+    <ul class="board round seats{{ size }}" aria-label="{% if count > 1 %}テーブル {{ k + 1 }} の{% endif %}回答の状況">
+      {%- for x, y in POSITIONS[size] %}
+      {%- set m = members[ns.start + loop.index0] %}
+      <li class="seat{% if m.done %} ok{% endif %}" style="left:{{ x }}%;top:{{ y }}%"><i aria-hidden="true">{% if m.done %}✓{% else %}···{% endif %}</i><span class="seat-name">{{ m.name }}</span><small>{% if m.done %}回答済み{% else %}回答中{% endif %}</small></li>
+      {%- endfor %}
+      <li class="surface" aria-hidden="true"></li>
+      <li class="tb-vase" aria-hidden="true">{{ vase() }}</li>
+    </ul>
+  </section>
+  {%- set ns.start = ns.start + size %}
+{%- endfor %}
+</div>
+{%- endmacro -%}

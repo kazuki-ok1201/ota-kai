@@ -2,68 +2,113 @@
 {% import "_pomu.html" as pomu %}
 {% import "_steps.html" as progress %}
 {% block title %}回答フォーム｜ごちまる{% endblock %}
-{% block header_class %} is-large{% endblock %}
+{% block header_class %} nb-header{% endblock %}
+{% block main_class %} nb-main{% endblock %}
+{% block head %}
+  {# チャットと同じ場面（左にポム、右にミルクの丸窓）と、同じ伝票綴り（notebook.css・notebook.js）。
+     あいさつは丸窓の中で1行ずつ出る（story.js。defer なしで読む：ページの切り替えが終わってから始めるため） #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='scenes.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='notebook.css') }}">
+  <script src="{{ url_for('static', filename='story.js') }}"></script>
+  <script src="{{ url_for('static', filename='scenes.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='notebook.js') }}" defer></script>
+  <noscript><style>.nb-greet-actions .btn { display: none; }</style></noscript>
+  {#- あいさつ（食卓 → 呼び鈴 → ポム → 注文票）。見本：デザインラボ 06-screens/02-greeting/approved/2026-12-13_chatgpt_greeting-polish/
+      greeting.js が画面の上に場面を作り、最後の伝票を押すと、下の注文票が同じ場所から広がる（「注文票を書く」の処理をそのまま使う）。
+      入力エラーで戻ってきたとき（error あり）は、あいさつをくり返さない。JavaScript がないときは、今までどおり #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='greeting.css') }}">
+  {%- if not error %}
+  <script src="{{ url_for('static', filename='greeting.js') }}" defer></script>
+  {%- endif %}
+{% endblock %}
 {% block content %}
 {# 対象の駅の範囲を広げたら（関東圏など）、この文言だけを直す #}
 {% set station_msg = "東京都内の駅名を入力してください" %}
 
 {{ progress.steps(1) }}
-<h1>{{ group_name }}</h1>
+<h1 class="visually-hidden">{{ group_name }}</h1>
 
 {# あいさつ → 注文票（フォーム）の2段階を、1つのページの中で切り替える（URLは変えない）。
-   JavaScript が動くときだけ、最初はあいさつだけを見せ、「注文票を書く」でフォームに切り替える（form.js）。
-   JavaScript が動かないときや、入力エラーで戻ってきたとき（error あり）は、最初からフォームも見せる #}
-<div class="order-steps{% if error %} is-open{% endif %}" data-order-steps>
-<section class="greeting" aria-labelledby="greeting-title">
-  {{ pomu.pomu("greeting", "greeting-chara") }}
-  <div class="greeting-say">
-    <p id="greeting-title"><b>いらっしゃい。</b></p>
-    <p>ぼくはこのお店の料理人。みんなの好みを聞いて、ぴったりのお店を考えるよ。</p>
-    <p>まずは注文票を書いてね。</p>
-  </div>
-  <a href="#order-form" class="btn btn-primary" data-open-order>注文票を書く</a>
-</section>
+   JavaScript が動くときだけ、最初はあいさつだけを見せ、「注文票を書く」で注文票に切り替える（notebook.js）。
+   JavaScript が動かないときや、入力エラーで戻ってきたとき（error あり）は、最初から注文票も見せる #}
+{# 場面の途中で替えるポムのポーズ。_pomu.html の SVG を一度だけ書き、notebook.js がここから読む #}
+{% for state in ["greeting", "asking", "listening", "thinking"] %}
+<template data-pomu="{{ state }}">{{ pomu.pomu(state) }}</template>
+{% endfor %}
+<div class="nb-chat nb-form{% if error %} is-open{% endif %}" data-order-steps data-story data-story-hold>
+  <section class="nb-scene" aria-label="ポム">
+    <div class="order-stage nb-plate vt-pomu" aria-hidden="true">{{ pomu.pomu("asking" if error else "greeting") }}</div>
+    <span class="float-dish nb-dish" style="--fs:46px; left:-1%; top:-2%; --fr:-8deg; --fd:-1s" aria-hidden="true"><img src="{{ url_for('static', filename='img/scenes/dish-G007.png') }}" alt=""></span>
+    <span class="float-dish nb-dish" style="--fs:50px; left:30%; bottom:2%; --fr:6deg; --fd:-2.4s; --fp:5s" aria-hidden="true"><img src="{{ url_for('static', filename='img/scenes/dish-G013.png') }}" alt=""></span>
+    <div class="nb-milk" tabindex="0" role="button" aria-label="ポムのせりふを、すぐに全部出す">
+      <b class="nb-tag" aria-hidden="true">ポム</b>
+      {#- ポムのせりふ（「！」は使わない）。入力エラーで戻ってきたときは、あいさつを飛ばして注文票の言葉 #}
+      <p class="nb-lines"><span class="visually-hidden">ポム：</span>
+        {%- if error %}<span class="tele"><span>名前・最寄り駅・予算を書いてね。</span></span>{% else %}<span class="tele"><span>いらっしゃい。</span></span><span class="tele"><span>ぼくはこのお店の料理人。</span></span><span class="tele"><span>みんなの好みを聞いて、</span></span><span class="tele"><span>ぴったりのお店を考えるよ。</span></span><span class="tele"><span>まずは注文票を書いてね。</span></span>{% endif -%}
+      </p>
+    </div>
+  </section>
 
-<form method="post" class="card order-form" id="order-form">
-  <h2 class="order-title">注文票</h2>
-  <p class="muted">名前・最寄り駅・予算を書いてください。</p>
-  {% if error %}
-  <p class="error">{{ error }}</p>
-  {% endif %}
-
-  <label for="name" class="label">名前</label>
-  {# pattern：空白だけの名前は受け付けない。長さの上限は20文字 #}
-  <input type="text" id="name" name="name" class="input"
-         placeholder="例：太田" required{% if error %} autofocus{% endif %}
-         maxlength="20" pattern=".*\S.*"
-         data-error-msg="名前を入力してください" data-error-id="name-error">
-  <p id="name-error" class="error" hidden></p>
-
-  <label for="station" class="label">最寄り駅</label>
-  {# 打つと駅一覧（Dの駅データ）から候補が出る。一覧にない駅名では送れない #}
-  <input type="text" id="station" name="station" class="input" list="station-list"
-         placeholder="例：新宿" required autocomplete="off"
-         data-error-msg="{{ station_msg }}" data-error-id="station-error">
-  <datalist id="station-list">
-    {% for s in stations %}
-    <option value="{{ s }}">
-    {% endfor %}
-  </datalist>
-  <p id="station-error" class="error" hidden></p>
-
-  {# 予算：ホットペッパーの予算は「1人あたりの夕食の予算」で、区切りの境目（2000・3000・4000・5000円など）の金額が
-     budgets で渡される。表示は「～3,000円」の形（Issue #14） #}
-  <p class="label">予算（1人あたりの夕食の上限）</p>
-  <div class="choice-row">
-    {% for b in budgets %}
-    <label class="choice">
-      <input type="radio" name="budget" value="{{ b }}" required>
-      <span>～{{ "{:,}".format(b | int) }}円</span>
-    </label>
-    {% endfor %}
+  {# せりふが出終わってから出る（story.js の data-story-wait） #}
+  <div class="nb-greet-actions" data-story-wait>
+    <p class="nb-greet-to">{{ group_name }}<span> 様</span></p>
+    <a href="#order-form" class="btn btn-primary" data-open-order>注文票を書く</a>
   </div>
 
-  <button type="submit" class="btn btn-primary">次へ</button>
-</form>
+  <div class="nb-answer">
+    <div class="nb-stack">
+      <form method="post" class="ticket nb-order nb-slip" id="order-form">
+        <div class="nb-print"><h2 class="order-title">注文票</h2></div>
+        <p class="nb-to">{{ group_name }}<span> 様</span></p>
+        {% if error %}
+        <p class="error">{{ error }}</p>
+        {% endif %}
+
+      <div class="ticket-row">
+      <label for="name" class="label">名前</label>
+      {# pattern：空白だけの名前は受け付けない。長さの上限は20文字 #}
+      <input type="text" id="name" name="name" class="input"
+             placeholder="例：太田" required{% if error %} autofocus{% endif %}
+             maxlength="20" pattern=".*\S.*"
+             data-error-msg="名前を入力してください" data-error-id="name-error">
+      <span class="ticket-check" aria-hidden="true">✓</span>
+      <p id="name-error" class="error" hidden></p>
+      </div>
+
+      <div class="ticket-row">
+      <label for="station" class="label">最寄り駅</label>
+      {# 打つと駅一覧（Dの駅データ）から候補が出る。一覧にない駅名では送れない #}
+      <input type="text" id="station" name="station" class="input" list="station-list"
+             placeholder="例：新宿" required autocomplete="off"
+             data-error-msg="{{ station_msg }}" data-error-id="station-error">
+      <datalist id="station-list">
+        {% for s in stations %}
+        <option value="{{ s }}">
+        {% endfor %}
+      </datalist>
+      <span class="ticket-check" aria-hidden="true">✓</span>
+      <p id="station-error" class="error" hidden></p>
+      </div>
+
+      {# 予算：ホットペッパーの予算は「1人あたりの夕食の予算」で、区切りの境目（2000・3000・4000・5000円など）の金額が
+         budgets で渡される。表示は「～3,000円」の形（Issue #14） #}
+      <div class="ticket-row">
+      <p class="label">予算（1人あたりの夕食の上限）</p>
+      <div class="choice-row">
+        {% for b in budgets %}
+        <label class="choice">
+          <input type="radio" name="budget" value="{{ b }}" required>
+          <span>～{{ "{:,}".format(b | int) }}円</span>
+        </label>
+        {% endfor %}
+      </div>
+      </div>
+
+        <button type="submit" class="btn btn-primary nb-next">次へ</button>
+        {# 受付の判子：「次へ」で入力が正しいときだけ押される（notebook.js）。押すまでは置かない #}
+        <img class="ticket-stamp" src="{{ url_for('static', filename='img/scenes/stamp-uketsuke.png') }}" alt="" aria-hidden="true">
+      </form>
+    </div>
+  </div>
 </div>
 {% endblock %}
