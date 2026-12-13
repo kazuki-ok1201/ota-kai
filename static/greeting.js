@@ -56,7 +56,8 @@
     intro.innerHTML = '<div id="gt-sign"><small>―　本日のお席　―</small></div><div id="gt-chef"></div><div id="gt-mist"><i></i><i></i><i></i></div><div id="gt-wood"></div><div id="gt-chime" aria-hidden="true">✦ ♪</div>'
       + `<button type="button" id="gt-bell" disabled>${BELL}<span>ベルを鳴らす</span></button>`
       + `<div id="gt-tabletop"><div id="gt-present">ごちまるがお届けする</div><div id="gt-place"><div id="gt-china"></div>${CUTLERY}<div id="gt-title">${SPRIG}<small>本日のご予約</small></div></div><div id="gt-caption">みんなで囲む、ひとつの食卓</div></div>`
-      + '<button type="button" id="gt-skip">呼び鈴へ進む ›</button>';
+      + '<button type="button" id="gt-skip">呼び鈴へ進む ›</button>'
+      + '<a id="gt-resume" href="#resume">前に回答を始めた人はこちら</a>';
     $('#gt-sign').append(text('strong', groupName + ' 様'));
     const title = $('#gt-title');
     title.insertBefore(text('strong', groupName), title.lastElementChild.nextSibling);
@@ -65,6 +66,12 @@
     // 自己紹介で胸に添える手（見本と同じ形）
     $('.pomu-face').insertAdjacentHTML('afterend', '<path class="hand" d="M288 240Q275 266 240 259C215 257 218 235 235 233Q258 234 275 222" fill="#fff9ea" stroke="#d8c8af" stroke-width="2.6"/>');
     $('#gt-skip').onclick = counter;
+    // 前に回答を始めた人：あいさつを飛ばして注文票を開き、「続きから答える」の欄へ（resume.js）
+    $('#gt-resume').onclick = (e) => {
+      e.preventDefault();
+      openOrder();
+      if (window.GochiResume) window.GochiResume.call(); else document.getElementById('resume')?.scrollIntoView();
+    };
     if (!reduce) later(counter, 3300);
   }
 

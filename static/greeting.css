@@ -17,6 +17,11 @@ html.gt-on main, html.gt-on .site-footer { display: none; }
   font: inherit; font-weight: bold; cursor: pointer; color: #843e24; min-height: 48px; border: 0; background: transparent;
 }
 #gt-skip { position: absolute; right: 12px; bottom: 8px; z-index: 10; font-size: 14px; padding: 0 8px; }
+/* 前に回答を始めた人へのリンク（見本にない。Issue #37）。左下に小さく。呼び鈴へ進むと同じ色 */
+#gt-resume {
+  position: absolute; left: 12px; bottom: 8px; z-index: 10; display: flex; align-items: center; min-height: 48px; padding: 0 8px;
+  font-size: 14px; font-weight: bold; color: #843e24; text-decoration: underline; text-underline-offset: 4px;
+}
 
 /* 1. 食卓（真上から見たお皿・カトラリー・小枝・集まり名） */
 #gt-tabletop {
