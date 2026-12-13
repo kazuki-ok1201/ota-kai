@@ -115,7 +115,7 @@ html.gt-on main, html.gt-on .site-footer { display: none; }
 /* 4. 伝票（注文票）が手前へ滑ってくる。押すと、今の注文票が同じ場所から広がる */
 #gt-slip {
   position: relative; text-align: center; cursor: pointer; padding: 19px 10px; color: #503b2e; line-height: 24px; transform-origin: 50% 0;
-  background: repeating-linear-gradient(transparent 0 23px, #ddbb8f66 23px 24px), #fff9e9 url(/static/img/scenes/paper-cream.png) center / cover;
+  background: repeating-linear-gradient(transparent 0 23px, #ddbb8f66 23px 24px), #fff9e9 url(/static/img/scenes/paper-cream.jpg) center / cover;
   border-top: 2px dashed #ccaa7a; box-shadow: 0 4px #f1dfbb, 0 7px #c89c65, 0 12px 20px #76461c26;
 }
 #gt-slip h2 { margin: 0; text-align: center; color: #964423; line-height: 24px; font-size: 20px; }

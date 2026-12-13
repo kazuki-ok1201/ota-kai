@@ -7,7 +7,7 @@
       reply・question：ポムの返事と次の質問を分けたもの（ないときは messages の最後の文を、まとめて丸窓に出す）
       memo：受け取った答えの一覧 [{label, text}]（ないときは、注文メモ帳と伝票の番号を出さない）
       accepted：今の答えを受け取れたか（ポムが紙を抱える） retry：読み取れなかったか（首をかしげる。Issue #56） -#}
-{% block title %}チャット｜ごちまる{% endblock %}
+{% block title %}チャット｜Middish{% endblock %}
 {#- calm：注文票からチャットへ・チャットの中では、ページを滑らせず、ポム・丸窓・伝票をその場に置いたまま入れ替える（vt.css） #}
 {% block vt %}calm{% endblock %}
 {% block header_class %} nb-header{% endblock %}
@@ -68,6 +68,7 @@
     <div class="nb-stack">
       {#- 文の欄と送信ボタンを、選択肢より先に書く（Enter キーで送るとき、ブラウザはフォームの中で最初の送信ボタンを使うため） #}
       <form method="post" class="chat-input ticket nb-order" id="nb-order">
+        <p class="md-ribbon" aria-hidden="true">注文票</p>
         <div class="nb-print"><p class="order-title">本日のご注文</p>{% if memo is defined %}<span class="nb-num">No. {{ "%02d" | format(memo | length + 1) }}</span>{% endif %}</div>
         <p class="nb-note"><span>ご注文をどうぞ</span></p>
 
@@ -75,14 +76,14 @@
         <div class="nb-field">
           <label for="nb-words" class="input-caption">{{ "食べたいもの" if mode == "food" else "避けたいもの" }}</label>
           <textarea id="nb-words" name="text" class="input chat-text" rows="1" maxlength="200"
-                    placeholder="{{ placeholder if mode == 'food' else '例：辛いもの' }}" autocomplete="off"
+                    autocomplete="off"
                     data-chat-text data-error-id="chat-error" aria-describedby="chat-error"></textarea>
         </div>
         <p id="chat-error" class="error nb-error" role="alert" hidden>{{ "ことばで教えてくれる？ ボタンでも選べるよ。" }}</p>
         <div class="nb-actions">
-          <button type="submit" class="btn btn-primary btn-send nb-send">ポムに伝える</button>
+          <button type="submit" class="btn btn-primary btn-send nb-send">送信</button>
           {%- if mode == "food" %}
-          <button type="submit" name="button" value="なんでもいい" class="nb-btn nb-any" data-offer-menu>なんでもいい</button>
+          <button type="submit" name="button" value="なんでもいい" class="nb-btn nb-any" data-offer-menu>特にない</button>
           {%- else %}
           <button type="submit" name="button" value="特にない" class="nb-btn nb-any">特にない</button>
           {%- endif %}
@@ -95,7 +96,7 @@
             <label class="menu-tag"><input type="checkbox" name="button" value="{{ g }}"><span>{% for p in g.split("・") %}{{ p }}{% if not loop.last %}・<wbr>{% endif %}{% endfor %}</span></label>
             {%- endfor %}
           </div>
-          <button type="button" class="nb-link nb-extra" aria-controls="nb-words" aria-expanded="false" hidden>＋ことばを添える</button>
+          <button type="button" class="nb-link nb-extra" aria-controls="nb-words" aria-expanded="false" hidden>チャットで答える</button>
           <p class="error nb-error nb-menu__error" role="alert" hidden></p>
           <div class="nb-menu__actions">
             <button type="submit" class="btn btn-primary nb-decide">決定</button>
@@ -112,16 +113,16 @@
         {%- else %}
         <div class="nb-single">
           {%- for b in buttons %}
-          <button type="submit" name="button" value="{{ b }}" class="nb-btn">{% for p in b.split("・") %}{{ p }}{% if not loop.last %}・<wbr>{% endif %}{% endfor %}</button>
+          <button type="submit" name="button" value="{{ b }}" class="nb-btn{% if b in ("どれでもいい", "なんでもいい") %} nb-none{% endif %}">{% if b in ("どれでもいい", "なんでもいい") %}特にない{% else %}{% for p in b.split("・") %}{{ p }}{% if not loop.last %}・<wbr>{% endif %}{% endfor %}{% endif %}</button>
           {%- endfor %}
         </div>
         {%- if mode == "pick_one" %}
         <details class="nb-add">
-          <summary class="nb-link">＋ことばを添える</summary>
+          <summary class="nb-link">チャットで答える</summary>
           <div class="nb-field">
             <label for="nb-words" class="input-caption">添えることば（札を押すと、いっしょに届くよ）</label>
             <textarea id="nb-words" name="text" class="input chat-text" rows="1" maxlength="200"
-                      placeholder="ひとことあれば、ここに" autocomplete="off" data-chat-text data-error-id="chat-error"></textarea>
+                      autocomplete="off" data-chat-text data-error-id="chat-error"></textarea>
           </div>
         </details>
         <p id="chat-error" class="error nb-error" role="alert" hidden>札を1つ選んでね。</p>

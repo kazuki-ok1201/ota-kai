@@ -49,6 +49,15 @@ if os.path.exists(STATIONS_CSV):
 else:
     STATIONS = ["新宿", "渋谷", "池袋", "大手町", "押上", "三田"]
 
+# 駅名の読みがな（回答フォームで、ひらがなで打っても候補が出るように。12/13、A が作った）。
+# D の stations.csv は変えず、別のファイルにした。ない駅は読みなしで、漢字で打てば候補に出る
+STATION_KANA = {}
+READINGS_CSV = os.path.join(ROOT, "data", "station_readings.csv")
+if os.path.exists(READINGS_CSV):
+    with open(READINGS_CSV, encoding="utf-8", newline="") as f:
+        STATION_KANA = {row["駅名"]: row["読み"] for row in csv.DictReader(f)}
+app.jinja_env.globals["station_kana"] = STATION_KANA
+
 # 予算の選択肢（1人あたりの夕食の上限）。ホットペッパーの予算の区切りの境目（Issue #14）
 BUDGETS = [2000, 3000, 4000, 5000]
 
@@ -205,18 +214,36 @@ def inline_static(res):
     inline = "".join("<script>\n" + read_static(name) + "\n</script>\n" for name in scripts)
     html = html.replace("</body>", inline + "</body>", 1)
 
-    # 画像（<img src="/static/…">）は、同じ画像が何度も出る（確認画面の表情は約90個）ので、
-    # 1つの画像につき1回だけ CSS の変数に埋め込み、<img> はその変数を背景として見せる
+    # defer の付かない <script src="/static/vt.js"></script> は、その場所に埋め込む（すぐ動く順番を変えない）
+    html = re.sub(r'<script src="/static/([\w.-]+\.js)"></script>',
+                  lambda m: "<script>\n" + read_static(m.group(1)) + "\n</script>", html)
+
+    # タブのアイコン（ポムの顔）も、data: のURLにする（スマホで /static/ が止められても出るように）
+    html = re.sub(r'(<link rel="(?:icon|apple-touch-icon)" href=")/static/([\w./-]+\.png)"',
+                  lambda m: m.group(1) + image_data_url(m.group(2)) + '"', html)
+
+    # 画像は、同じ画像が何度も出る（確認画面の表情は約90個、CSS の紙の背景も何か所も）ので、
+    # 1つの画像につき1回だけ CSS の変数に埋め込み、そこを指すようにする
     images = []
-    def image_tag(m):
-        path = m.group(2)
+
+    def image_var(path):
         if path not in images:
             images.append(path)
+        return f"var(--img-{images.index(path)})"
+
+    # CSS の中の url(/static/…) → 変数（埋め込んだ CSS と、style 属性の両方）
+    html = re.sub(r'url\(\s*["\']?/static/([\w./-]+\.(?:png|svg|jpg|jpeg))["\']?\s*\)',
+                  lambda m: image_var(m.group(1)), html)
+
+    # <img src="/static/…"> → 同じ縦横比の透明な画像にして、変数を背景として見せる
+    def image_tag(m):
+        path = m.group(2)
+        variable = image_var(path)
         width, height = image_size(path)
         placeholder = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' "
                        f"viewBox='0 0 {width} {height}'%3E%3C/svg%3E")
         return (f'<img{m.group(1)} src="{placeholder}" '
-                f'style="background: var(--img-{images.index(path)}) center / contain no-repeat"')
+                f'style="background: {variable} center / contain no-repeat"')
     html = re.sub(r'<img\b([^>]*?)\ssrc="/static/([\w./-]+\.(?:png|svg|jpg|jpeg))"', image_tag, html)
     if images:
         css = "".join(f'--img-{i}: url("{image_data_url(path)}");' for i, path in enumerate(images))
@@ -269,7 +296,7 @@ def answer_form(group_id):
     if not name or len(name) > MEMBER_NAME_MAX:
         error = f"名前は1〜{MEMBER_NAME_MAX}文字で入力してください"
     elif station not in STATIONS:
-        error = "東京都内の駅名を入力してください"
+        error = "東京メトロ・都営地下鉄の駅から選んでください"
     elif not budget.isdigit() or int(budget) not in BUDGETS:
         error = "予算を選んでください"
 
@@ -319,9 +346,11 @@ def chat(group_id, member_id):
         return redirect(url_for("done", group_id=group_id, member_id=member_id))
 
     # 今の質問（追加の質問の途中で開き直しても、その質問が出る）
-    question, buttons = call_part(dialogue.current_question, dummy_current_question,
-                                  member_state(member))
+    before = member_state(member)
+    question, buttons = call_part(dialogue.current_question, dummy_current_question, before)
     messages = [{"from": "bot", "text": question}]
+    retry = False      # 読み取れなかったか（Issue #56）
+    accepted = False   # 今の答えを受け取れたか
 
     if request.method == "POST":
         # ボタンと文章を一緒に送ったときは「ボタン\n文章」の形で渡す（詳細設計C）
@@ -331,21 +360,41 @@ def chat(group_id, member_id):
         if not user_input:
             return redirect(url_for("chat", group_id=group_id, member_id=member_id))
 
-        reply, buttons, state = call_part(dialogue.next_turn, dummy_next_turn,
-                                          member_state(member), user_input)
-        # 答える前の状態を積んでおく（「ひとつ戻る」で取り出す）
-        history = member["history"] + [member_state(member)]
-        db.save_member_state(member_id, state["step"], state["like_words"],
-                             state["dislike_words"], state["ratings"], False, history)
-        member["history"] = history
+        reply, buttons, state = call_part(dialogue.next_turn, dummy_next_turn, before, user_input)
+        # 状態が変わらず、いつものボタンのまま同じ質問が出たら、読み取れなかった
+        # （聞き返しのときも状態は変わらないが、候補のボタンが出るので見分けられる）
+        asking = answer_mode(state, buttons) == "ask_back"
+        retry = state == before and not asking
+        accepted = state != before
+        if accepted:
+            # 答える前の状態を積んでおく（「ひとつ戻る」で取り出す）。読み取れなかったときは積まない
+            history = member["history"] + [before]
+            db.save_member_state(member_id, state["step"], state["like_words"],
+                                 state["dislike_words"], state["ratings"], False, history)
+            member["history"] = history
+            member.update(state)
         if state["step"] == "confirm":
             return redirect(url_for("confirm", group_id=group_id, member_id=member_id))
         messages += [{"from": "user", "text": t} for t in [button, text] if t]
         messages.append({"from": "bot", "text": reply})
 
     return render_template("chat.html", messages=messages, buttons=buttons,
-                           placeholder="例：焼肉かな、でも中華は無理",
+                           answer_mode=answer_mode(member_state(member), buttons),
+                           retry=retry, accepted=accepted,
                            back_url=back_url(group_id, member))
+
+
+def answer_mode(state, buttons):
+    """チャット画面の答え方（Issue #56）。
+    "food"（食べたいもの）／"pick_one"（気分・主食・雰囲気）／"dislike"（避けたいもの）は C の question_kind で決め、
+    出ているボタンがその質問のいつものボタンと違えば "ask_back"（聞き返しの候補）にする。"""
+    usual_buttons = call_part(dialogue.current_question, dummy_current_question, state)[1]
+    if buttons != usual_buttons:
+        return "ask_back"
+    try:
+        return dialogue.question_kind(state)
+    except (AttributeError, NotImplementedError):
+        return ""
 
 
 def joined_buttons(buttons):
@@ -415,11 +464,17 @@ def done(group_id, member_id):
     group, member = find_member(group_id, member_id)
     if group["closed"]:
         return redirect(url_for("result", group_id=group_id))
-    admin_url = url_for("admin", admin_token=group["admin_token"]) if member["is_organizer"] else ""
+    # 幹事は、回答し終えたら幹事のページへ（同じ食卓を見るので、ページを分けない）
+    if member["is_organizer"]:
+        return redirect(url_for("admin", admin_token=group["admin_token"]))
+    admin_url = ""
     # みんなの回答状況（幹事画面と同じ形）。B の「みんなの食卓」に使う
     members = [{"name": m["name"], "done": m["done"]} for m in db.list_members(group_id)]
     return render_template("done.html", is_organizer=member["is_organizer"],
                            admin_url=admin_url, members=members,
+                           group_name=group["name"], name=member["name"],
+                           answer_url=full_url(url_for("answer_form", group_id=group_id)),
+                           my_edit_url=url_for("confirm", group_id=group_id, member_id=member_id),
                            status_url=url_for("status", group_id=group_id),
                            result_url=url_for("result", group_id=group_id))
 
@@ -448,8 +503,11 @@ def admin(admin_token):
         return redirect(url_for("result", group_id=group["id"]))
 
     members = db.list_members(group["id"])
+    # 幹事が回答し終えていれば、自分の回答を直せるように（確認画面へ）
+    me = next((m for m in members if m["is_organizer"] and m["done"]), None)
+    my_edit_url = url_for("confirm", group_id=group["id"], member_id=me["id"]) if me else ""
     return render_template(
-        "admin.html",
+        "admin.html", my_edit_url=my_edit_url,
         group_name=group["name"],
         answer_url=full_url(url_for("answer_form", group_id=group["id"])),
         members=[{"name": m["name"], "done": m["done"]} for m in members],

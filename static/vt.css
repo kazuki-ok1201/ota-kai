@@ -6,7 +6,7 @@
    - ポム（.vt-pomu）は画面をまたいで残り、次の画面の位置と大きさへ移る。片方の画面にしかいないときは、画面といっしょに動く
    - ヘッダーは動かさない
    - ブラウザの View Transitions を使う（ライブラリなし）。対応していないブラウザは、ふつうに切り替わる
-   - 強さは、行き先の画面の <html data-vt="fast|mid|strong|calm"> で決まる（base.html の block vt。チャットだけ calm、ほかは strong）
+   - 強さは、行き先の画面の <html data-vt="fast|mid|strong|calm"> で決まる（base.html の block vt。12/13 から全画面 calm：下へ滑らせず、その場で入れ替える）
    - 「動きを減らす」設定の人には、切り替えの動きを出さない */
 
 :root, html[data-vt="fast"] {
@@ -133,6 +133,11 @@ html.nb-vt-names .nb-tear { view-transition-name: nb-tear; }
   html:active-view-transition-type(back)::view-transition-old(nb-milk):only-child,
   html:active-view-transition-type(back)::view-transition-old(nb-stack):only-child,
   html:active-view-transition-type(back)::view-transition-old(nb-book-open):only-child { animation-name: vt-out-vh-back; }
+}
+/* calm では、片方の画面にしかないもの（チャット → 確認など）も、滑らせずにその場で入れ替える */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-vt="calm"]::view-transition-old(*):only-child { animation: vt-fade-out var(--vt-enter) ease both; }
+  html[data-vt="calm"]::view-transition-new(*):only-child { animation: vt-fade-in var(--vt-enter) ease both; }
 }
 @keyframes vt-fade-out { to { opacity: 0; } }
 @keyframes vt-cut-out { 0%, 28% { opacity: 1; } 29%, 100% { opacity: 0; } }

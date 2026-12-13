@@ -2,23 +2,20 @@
 // デザインラボの試作 07-prototypes/interactions/2026-12-13_claude_chat-notebook の kit/notebook.js
 // 見本：06-screens/04-chat/proposals/2026-12-13_chatgpt_notebook/design.html
 // ここでするのは画面の動きだけ。質問・選択肢・答えの受け取りは、サーバー（dialogue.py）が決める
-// - ポムの表情：ふだんは B（聞く・お品書きを差し出す・うなずく・手を伸ばす・首をかしげる）。答えを受け取ったときだけ C（目を細めてメモを抱える）
+// - ポムの表情：ニコッとした顔（12/13）。お品書きを差し出す・うなずく・首をかしげるの動きはそのまま
 // - お品書き：開く・とじる。とじても選んだ札と文は残す。札を選んでいるあいだ「おまかせする」は押せない
-// - 送るとき（伝票綴り・提案 A）：上の1枚の、見出しと答えの行をミシン目からちぎって、手を伸ばしたポムへ渡し、それから送る。
-//   ちぎった下には次の伝票（番号が1つ進む）が見える。2度押しはしない
+// - 送るとき：そのまま送る（12/13 に、伝票をちぎってポムへ渡す動きはやめた）。2度押しはしない
 // - 注文メモ帳：右上から開く。とじる・背景・Esc でとじ、開いたボタンへ戻る。入力・札・スクロールの位置はそのまま
 // - 「動きを減らす」設定では、動きを出さずにすぐ送る。JavaScript なしでも、ふつうのフォームで使える
 (function () {
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const T = {
     smile: 2300, // 受け取ったときの笑顔（C）を見せる長さ。待たせないよう、操作はいつでもできる
-    tear: 180, // ミシン目からちぎるまで
-    fly: 400, // ポムの手へ渡るまで（合わせて 0.58 秒）
     tilt: 900, // 読み取れなかった・聞き返すときに、首をかしげている長さ
   };
   // 「なんでもいい」でお品書きを開いたときの、ポムの言葉（U7 で決めた言い方）
   const OFFER = ['そっか、じゃあ一緒に考えてみようか。', 'この中で、ちょっと気になるものはある？'];
-  const MENU_ERROR = '気になる札を選ぶか、ことばを添えてね。';
+  const MENU_ERROR = '気になる札を選ぶか、チャットで答えてね。';
 
   // ---- ポム（チャットと注文票で共通）----
   // <template data-pomu="状態"> の SVG を使う。表情は見本の art と同じ形で足す（B は基本、C は受け取ったときだけ）
@@ -58,32 +55,6 @@
     return { pose, act, stop: () => clearTimeout(poseTimer), get el() { return plate.querySelector('.pomu'); } };
   }
 
-  // ---- ちぎって渡す（チャットと注文票で共通）----
-  // 伝票の上の2行（見出しと、答え・宛名）を、ミシン目からちぎってポムの手へ渡す。伝票全体は薄くも小さくもしない
-  // inner：ちぎる紙の中身（HTML）。done：渡し終えたら呼ぶ
-  function tearOff(form, plate, inner, done) {
-    const r = form.getBoundingClientRect();
-    const tear = document.createElement('div');
-    tear.className = 'ticket nb-tear';
-    tear.setAttribute('aria-hidden', 'true');
-    tear.innerHTML = inner;
-    Object.assign(tear.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: '80px' });
-    document.body.appendChild(tear);
-    // 行き先：ポムが抱えるメモの位置と大きさ（SVG の viewBox 65 22 270 342 の中の 200,276、幅 110）
-    const p = plate.getBoundingClientRect();
-    const tx = p.left + p.width * (200 - 65) / 270, ty = p.top + p.height * (276 - 22) / 342;
-    const k = (p.width * 110 / 270) / r.width;
-    const dx = tx - (r.left + r.width / 2), dy = ty - (r.top + 40);
-    const f = T.tear / (T.tear + T.fly);
-    tear.animate([
-      { transform: 'none' },
-      { transform: 'translate(-3px,-9px) rotate(-3deg)', offset: f, easing: 'cubic-bezier(.3,.6,.4,1)' },
-      { transform: `translate(${dx}px,${dy}px) rotate(-5deg) scale(${k})` },
-    ], { duration: T.tear + T.fly, easing: 'cubic-bezier(.45,0,.3,1)', fill: 'forwards' });
-    // 紙は、ページが替わるまでポムの手の中に残す（次のページで、同じ紙を抱えている）
-    setTimeout(done, T.tear + T.fly);
-    return tear;
-  }
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   function setup() {
@@ -96,15 +67,10 @@
 
     const P = makePomu(plate);
     const pose = P.pose, act = P.act;
-    // 注文票から来たとき（15秒以内に渡した印がある）：受け取った紙を抱えて迎える。印は1回で消す
-    try {
-      const at = Number(sessionStorage.getItem(HANDED));
-      sessionStorage.removeItem(HANDED);
-      if (at && Date.now() - at < 15000) { chat.setAttribute('data-arrived', ''); chat.setAttribute('data-accepted', ''); }
-    } catch (err) { /* 使えないときは、ふつうの顔で迎える */ }
-    // 受け取ったとき：ちぎった紙を、はじめから手に抱えている（前のページの続き）。
+    // 受け取ったとき：ニコッとした顔のまま。
     // 読み取れなかった・聞き返すとき：紙は受け取らず、首をかしげる
-    if (chat.hasAttribute('data-accepted')) act('listening', 'take', T.smile);
+    // 12/13：受け取った紙を抱える顔（take）はやめた。受け取ったときも、ふだんのニコッとした顔
+    if (chat.hasAttribute('data-accepted')) pose('listening');
     else if (chat.hasAttribute('data-retry') || chat.dataset.mode === 'ask_back') act('asking', 'tilt', T.tilt);
     else pose('asking');
 
@@ -248,31 +214,9 @@
         return;
       }
       if (!words.length) return; // 空のまま：form.js が欄の下にエラーを出す
-      // 動きを減らす設定：動きを出さず、この送信をそのまま通す（submit の中で送り直すと、ブラウザは無視する）
-      if (reduced()) { sending = true; pose('asking', 'reach'); return; }
-      e.preventDefault();
-      e.stopImmediatePropagation();
+      // 12/13：伝票をちぎってポムへ渡す動きはやめた。この送信をそのまま通す（2度押しは form.js が止める）
       sending = true;
-      chat.classList.add('is-sending');
-      form.inert = true; // 動いているあいだは押せない（2度押しを防ぐ）
-      P.stop();
-      pose('asking', 'reach'); // 受け取る手を伸ばす（受け取れたかは、まだ分からないので B のまま）
-      const go = () => {
-        form.inert = false;
-        released = true;
-        form.requestSubmit(sub && sub.form === form ? sub : undefined); // ここからは form.js が2度押しを止める
-      };
-      flight(words.join('、'), go);
     }, true);
-
-    // 上の1枚の「見出しと答え」の2行を、ミシン目からちぎってポムの手へ渡す（伝票全体は薄くも小さくもしない）
-    const num = form.querySelector('.nb-num');
-    const numText = num ? num.textContent : '';
-    function flight(text, done) {
-      tearOff(form, plate, `<div class="nb-print"><p class="order-title">${esc(form.querySelector('.order-title').textContent)}</p><span class="nb-num">${esc(numText)}</span></div><p class="nb-tear__ans">${esc(text)}</p>`, done);
-      // ちぎった下は、次の伝票：番号が1つ進む
-      if (num) num.textContent = 'No. ' + String((parseInt(numText.replace(/\D/g, ''), 10) || 0) + 1).padStart(2, '0');
-    }
 
     // 受け取ったあと：伝票の中身だけ、さっと出す（伝票そのものは、前のページから続いている）。メモ帳の数が弾む
     if (!reduced()) {
@@ -289,18 +233,13 @@
     window.addEventListener('pageshow', (e) => {
       if (!e.persisted) return;
       sending = false;
-      form.inert = false;
-      chat.classList.remove('is-sending');
-      document.querySelectorAll('.nb-tear').forEach((s) => s.remove());
-      if (num) num.textContent = numText;
       pose('asking');
     });
   }
 
   // ---- 回答フォーム：あいさつ →「注文票を書く」→ 注文票（チャットと同じ場面・同じ伝票綴り）----
   // form.js の「0. あいさつ → 注文票」の代わり。名前・駅・予算の欄と、送る値・送り先は変えない
-  const SLIP_SAY = '名前・最寄り駅・予算を書いてね。';
-  const HANDED = 'gochimaru-handed'; // 注文票をポムへ渡した時刻（チャットで、受け取った紙を抱えて迎えるため）
+  const SLIP_SAY = ['いらっしゃい。ぼくはポム。', '名前・最寄り駅・予算を書いてね。'];
   function setupForm() {
     const box = document.querySelector('.nb-form[data-order-steps]');
     if (!box) return;
@@ -317,7 +256,7 @@
       e.preventDefault();
       e.stopImmediatePropagation(); // form.js の同じ処理は動かさない
       box.classList.add('is-open');
-      lines.innerHTML = `<span class="visually-hidden">ポム：</span><span class="tele"><span>${SLIP_SAY}</span></span>`;
+      lines.innerHTML = `<span class="visually-hidden">ポム：</span>${SLIP_SAY.map((t) => `<span class="tele"><span>${t}</span></span>`).join('')}`;
       P.pose('asking');
       if (!reduced()) {
         lines.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
@@ -342,13 +281,7 @@
     form.addEventListener('focusout', () => { if (P.el && P.el.dataset.act === 'hear') P.pose('asking'); });
     refresh();
 
-    // 「次へ」（入力が正しいときだけ submit が起きる）：受付の判子 → 手を伸ばすポムへ、見出しと宛名の2行をちぎって渡す
-    // → ちぎった下から、チャットの伝票（本日のご注文 No. 01・ご注文をどうぞ）がのぞく → チャットへ（ページは滑らせず、中身だけ入れ替える）
-    const print = form.querySelector('.nb-print'), to = form.querySelector('.nb-to');
-    const printHTML = print.innerHTML, toHTML = to.outerHTML;
-    // ちぎる紙の判子は、注文票の判子の要素を写す（src を書き直さない。app.py の inline_static が、絵を style で見せるため）
-    const stamp = form.querySelector('.ticket-stamp');
-    const stampHTML = stamp ? Object.assign(stamp.cloneNode(), { className: 'ticket-stamp nb-tear__stamp' }).outerHTML : '';
+    // 「次へ」（入力が正しいときだけ submit が起きる）：受付の判子を押して、チャットへ（ページは滑らせず、中身だけ入れ替える）
     let stamped = false, released = false;
     form.addEventListener('submit', (e) => {
       if (released) { released = false; return; } // form.js へ渡す（2度押しは form.js が止める）
@@ -360,19 +293,12 @@
       e.stopImmediatePropagation();
       box.classList.add('is-sending');
       const sub = e.submitter;
-      setTimeout(() => P.act('asking', 'reach'), 200);
+      // 12/13：判子を押したら、そのままチャットへ（紙をちぎってポムへ渡す動きはやめた）
       setTimeout(() => {
-        tearOff(form, plate, `<div class="nb-print"><p class="order-title">注文票</p></div>${toHTML}${stampHTML}`, () => {
-          document.documentElement.classList.add('nb-vt-names'); // チャットへ移るとき、ポム・丸窓・伝票をその場に置いたままにする（vt.css）
-          try { sessionStorage.setItem(HANDED, String(Date.now())); } catch (err) { /* 使えないときは、ふつうの顔で迎える */ }
-          released = true;
-          form.requestSubmit(sub && sub.form === form ? sub : undefined);
-        });
-        // ちぎった下は、チャットの1枚目の伝票
-        form.classList.remove('is-stamped');
-        print.innerHTML = '<h2 class="order-title">本日のご注文</h2><span class="nb-num">No. 01</span>';
-        to.outerHTML = '<p class="nb-note nb-to"><span>ご注文をどうぞ</span></p>';
-      }, 380);
+        document.documentElement.classList.add('nb-vt-names'); // チャットへ移るとき、ポム・丸窓・伝票をその場に置いたままにする（vt.css）
+        released = true;
+        form.requestSubmit(sub && sub.form === form ? sub : undefined);
+      }, 0);
     }, true);
     // 戻るボタンでこのページに戻ったとき（bfcache）、送る前の注文票に戻す
     window.addEventListener('pageshow', (e) => {
@@ -381,10 +307,6 @@
       document.documentElement.classList.remove('nb-vt-names');
       box.classList.remove('is-sending');
       form.classList.remove('is-stamped');
-      document.querySelectorAll('.nb-tear').forEach((t) => t.remove());
-      print.innerHTML = printHTML;
-      const now = form.querySelector('.nb-to');
-      if (now) now.outerHTML = toHTML;
       P.pose('asking');
     });
   }

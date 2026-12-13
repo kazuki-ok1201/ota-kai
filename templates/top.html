@@ -1,180 +1,97 @@
 {% extends "base.html" %}
 {% import "_pomu.html" as pomu %}
-{% block title %}グループを作る｜ごちまる{% endblock %}
-{% block header_class %} is-large{% endblock %}
+{% block title %}レストラン Middish{% endblock %}
 {% block head %}
-  {# トップだけの演出：場面を1回の操作で1枚ずつ進める（紙芝居のように）。
-     JavaScript が動かないときと「動きを減らす」設定のときは、場面をふつうに縦に並べる（最後にグループを作るフォーム）。
-     動きの値は static/scenes.js のいちばん上（SCENE_CONFIG）にまとめてある。設計はラボの DESIGN.md #}
-  <link rel="stylesheet" href="{{ url_for('static', filename='scenes.css') }}">
-  <script src="{{ url_for('static', filename='scenes.js') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='top.css') }}">
+  <script src="{{ url_for('static', filename='top.js') }}" defer></script>
 {% endblock %}
 {% block content %}
-{# 場面をまたいで残るポムのポーズ。_pomu.html の SVG を一度だけ書き、scenes.js がここから読む #}
-{% for state in ["greeting", "order", "asking", "listening", "thinking", "served"] %}
-<template data-pomu="{{ state }}">{{ pomu.pomu(state) }}</template>
-{% endfor %}
-
-<div class="pager">
-  {# 0. はじめに：オープニングのあと、見出しが奥から手前へ出る。ポムはまだ下にいる #}
-  <section class="scene scene--intro" data-title="はじめに" data-chara="out" data-blob="cloud" data-blob-color="#FBE9DC" data-pose="greeting">
-    <div class="scene__stage">
-      <div class="hero-scene persp">
-        <div class="hero-dishes" data-open style="--od:.2s" aria-hidden="true">
-          <span class="float-dish" style="--fs:88px; left:8%; top:-170px; --fr:-10deg; --fd:-1.2s" aria-hidden="true"><img src="{{ url_for('static', filename='img/scenes/dish-G006.png') }}" alt=""></span>
-          <span class="float-dish" style="--fs:64px; right:10%; top:-128px; --fr:8deg; --fd:-2.6s; --fp:5s" aria-hidden="true"><img src="{{ url_for('static', filename='img/scenes/dish-G014.png') }}" alt=""></span>
-          <span class="float-dish" style="--fs:52px; left:58%; top:-212px; --fr:-4deg; --fd:-.4s; --fa:6px" aria-hidden="true"><img src="{{ url_for('static', filename='img/scenes/dish-G004.png') }}" alt=""></span>
-        </div>
-        <p class="hero-scene__brand" data-open style="--od:.3s">ごちまる</p>
-        <p class="hero-scene__title" data-open style="--od:.45s">みんなの「食べたい」を、<br>ひとつの食卓に。</p>
-        <p class="hero-scene__sub" data-open style="--od:.6s">グループ全員の好みから、集まりやすい駅とお店を、ポムがいっしょに考えます。</p>
-        <p class="hero-scene__more" data-open style="--od:1.05s"><a class="scene-cta" href="#create">グループを作る</a></p>
-      </div>
+<div class="tp" data-step="door">
+  <section class="tp-door" aria-labelledby="tp-title">
+    <div class="tp-hero">
+      <p class="tp-sub">レストラン</p>
+      <p class="tp-logo" id="tp-title">Middish</p>
+      <h1 class="tp-catch">料理人ポムが、みんなにぴったりなお店をご提案</h1>
+    </div>
+    <div class="tp-store" aria-hidden="true">
+      <svg class="tp-shop" viewBox="0 -60 360 360">
+        <g stroke="#8A5A3B" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M276 -36h22v-22h-22z" fill="#9E5A38"/>
+          <path d="M6 64L52 -32H308L354 64Z" fill="#C8643E"/>
+          <path d="M30 14H330M16 42H344M42 -12H318" fill="none" stroke="#A9512F" stroke-width="2"/>
+          <path d="M20 70H340V286H20Z" fill="#FFF4E2"/>
+          <path d="M12 62H348V74H12Z" fill="#B9774A"/>
+          <rect x="140" y="2" width="80" height="40" rx="8" fill="#7A4A2E"/>
+          <path d="M162 12v20M157 12v8q5 5 10 0v-8" fill="none" stroke="#F6DDB8"/>
+          <ellipse cx="198" cy="17" rx="5" ry="7" fill="none" stroke="#F6DDB8"/><path d="M198 24v8" stroke="#F6DDB8"/>
+          <path d="M14 76H346V104Q338 114 330 104Q322 114 314 104Q306 114 298 104Q290 114 282 104Q274 114 266 104Q258 114 250 104Q242 114 234 104Q226 114 218 104Q210 114 202 104Q194 114 186 104Q178 114 170 104Q162 114 154 104Q146 114 138 104Q130 114 122 104Q114 114 106 104Q98 114 90 104Q82 114 74 104Q66 114 58 104Q50 114 42 104Q34 114 26 104Q20 110 14 104Z" fill="#FFF8EE"/>
+        </g>
+        <g fill="#C8643E"><path d="M14 76H30V104Q20 110 14 104Z"/><path d="M46 76H62V104Q54 112 46 104Z"/><path d="M78 76H94V104Q86 114 78 104Z"/><path d="M110 76H126V104Q118 114 110 104Z"/><path d="M142 76H158V104Q150 114 142 104Z"/><path d="M174 76H190V104Q182 114 174 104Z"/><path d="M206 76H222V104Q214 114 206 104Z"/><path d="M238 76H254V104Q246 114 238 104Z"/><path d="M270 76H286V104Q278 114 270 104Z"/><path d="M302 76H318V104Q310 114 302 104Z"/><path d="M334 76H346V104Q340 110 334 104Z"/></g>
+        <path d="M14 76H346V104" fill="none" stroke="#8A5A3B" stroke-width="2.4"/>
+        <path d="M24 122Q100 138 180 124Q260 138 336 122" fill="none" stroke="#8A5A3B" stroke-width="1.6"/>
+        <g fill="#FFD66B" stroke="#C9973A" stroke-width="1.4"><circle cx="44" cy="127" r="4"/><circle cx="80" cy="131" r="4"/><circle cx="116" cy="130" r="4"/><circle cx="152" cy="126" r="4"/><circle cx="208" cy="126" r="4"/><circle cx="244" cy="130" r="4"/><circle cx="280" cy="131" r="4"/><circle cx="316" cy="127" r="4"/></g>
+        <g stroke="#8A5A3B" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+          <!-- 大きな窓（ポムがのぞく）：中の明かり -->
+          <rect x="40" y="144" width="196" height="102" rx="8" fill="#FFE7B0"/>
+          <!-- 扉 -->
+          <path d="M256 286V176Q256 146 288 146Q320 146 320 176V286Z" fill="#B9774A"/>
+          <path d="M264 286V178Q264 154 288 154Q312 154 312 178V286Z" fill="#CF8B57"/>
+          <path d="M276 196V182Q276 168 288 168Q300 168 300 182V196Z" fill="#FFE7B0"/>
+          <circle cx="303" cy="236" r="3.4" fill="#FFD66B"/>
+          <!-- 植木鉢・木箱 -->
+          <path d="M8 268h34l-4 18H12Z" fill="#C8643E"/><path d="M25 268c-14-6-16-22-6-30c2 10 6 14 6 30zM25 268c10-8 18-20 10-34c-6 10-10 18-10 34z" fill="#7FAE62"/>
+          <path d="M322 268h32l-4 18h-24Z" fill="#C8643E"/><path d="M338 268c-12-6-14-20-5-28c2 9 5 13 5 28zM338 268c9-7 16-18 9-30c-6 9-9 16-9 30z" fill="#7FAE62"/>
+          <path d="M150 262h56v24h-56Z" fill="#E2B57E"/><path d="M150 270h56M150 278h56" fill="none" stroke-width="1.4"/>
+        </g>
+        <path d="M0 286H360" stroke="#8A5A3B" stroke-width="3"/>
+      </svg>
+      {# 窓の中のポム（窓の形で切り抜く）。窓枠・カーテン・窓台はポムの手前に重ねる #}
+      <div class="tp-win"><div class="tp-win-pomu">{{ pomu.pomu("greeting") }}</div></div>
+      <svg class="tp-shop tp-shop--front" viewBox="0 -60 360 360">
+        <g stroke="#8A5A3B" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M40 144h42q-12 50 0 102H40Z" fill="#E9A07E"/><path d="M236 144h-42q12 50 0 102h42Z" fill="#E9A07E"/>
+          <rect x="40" y="144" width="196" height="102" rx="8" fill="none" stroke-width="4"/>
+          <path d="M32 246h212v12H32Z" fill="#B9774A"/>
+          <path d="M44 246c4-10 14-12 18-4M64 246c2-8 10-10 14-2" fill="#7FAE62"/>
+        </g>
+      </svg>
+      <span class="tp-star s1">✦</span><span class="tp-star s2">✦</span><span class="tp-star s3">✦</span>
+    </div>
+    <div class="tp-counter">
+      <a class="tp-btn" href="#seat" data-go="seat">グループを作成<span aria-hidden="true">›</span></a>
+      <a class="tp-how" href="#how" data-open-how><span aria-hidden="true">?</span>Middishの使い方</a>
     </div>
   </section>
 
-  {# 1. 注文票：ひとりずつ答える #}
-  <section class="scene" data-title="ひとりずつ答える" data-blob="ticket" data-blob-color="#F6D9C2" data-pose="order">
-    <div class="scene__stage">
-      <div class="scene__info">
-        <p class="scene__label" data-layer style="--i:0">1　こたえる</p>
-        <h2 class="scene__title">
-          <span class="tele" data-layer style="--i:1"><span>ひとりずつ、</span></span>
-          <span class="tele" data-layer style="--i:2"><span>注文票に書くだけ。</span></span>
-        </h2>
-        <p class="scene__text" data-layer style="--i:3">名前と最寄り駅、今日の気分を書いてね。わからないところは、ポムがチャットで聞くよ。</p>
-      </div>
-      <div class="scene__visual mask" data-layer style="--i:1" aria-hidden="true">
-        <div class="mask__inner v-ticket-bg">
-          <div class="v-ticket">
-            <p class="v-ticket__head">注文票</p>
-            <dl>
-              <div><dt>名前</dt><dd>さくら</dd></div>
-              <div><dt>最寄り駅</dt><dd>荻窪</dd></div>
-              <div><dt>予算</dt><dd>3,000円くらい</dd></div>
-              <div><dt>気分</dt><dd>あったかいものが食べたい</dd></div>
-            </dl>
-          </div>
-        </div>
-      </div>
-      <span class="deco" data-layer style="--i:2; --d:1.8; width:56px; height:56px; right:12%; top:13%; background:#EDB18C"></span>
-      <span class="deco" data-layer style="--i:3; --d:0.7; width:18px; height:18px; right:28%; top:19%; background:#8CA58B"></span>
-    </div>
-  </section>
+  <dialog class="tp-modal" id="how" aria-labelledby="how-title">
+    <button type="button" class="tp-close" data-close-how aria-label="とじる">×</button>
+    <h2 id="how-title">Middishの使い方</h2>
+    <ol class="tp-steps">
+      <li><b>1</b><div><h3>グループを作成して、リンクを共有</h3><p>幹事がグループを作成し、回答用のリンクを共有します。</p></div></li>
+      <li><b>2</b><div><h3>注文票に答える</h3><p>最寄り駅と予算を書いて、ポムの質問に答えます。</p></div></li>
+      <li><b>3</b><div><h3>みんなに合うお店をご提案</h3><p>幹事が締め切ると、集まりやすい駅とお店をポムが提案します。</p></div></li>
+    </ol>
+    <a class="tp-btn" href="#seat" data-go="seat">グループを作成</a>
+  </dialog>
 
-  {# 2. お皿：気持ちをお皿にする #}
-  <section class="scene" data-title="気持ちをお皿に" data-blob="plate" data-blob-color="#DCE7DB" data-pose="asking">
-    <div class="scene__stage">
-      <div class="scene__info">
-        <p class="scene__label" data-layer style="--i:0">2　お皿にする</p>
-        <h2 class="scene__title">
-          <span class="tele" data-layer style="--i:1"><span>気持ちを、</span></span>
-          <span class="tele" data-layer style="--i:2"><span>お皿にして並べるよ。</span></span>
-        </h2>
-        <p class="scene__text" data-layer style="--i:3">「あったかいもの」なら、ラーメンや中華かな。合っているかは、確認の画面で直せるよ。</p>
-      </div>
-      <div class="scene__visual mask" data-layer style="--i:1" aria-hidden="true">
-        <div class="mask__inner v-plates-bg">
-          <ul class="v-plates">
-            <li class="v-dish" style="--k:0"><span class="v-dish__plate"><img src="{{ url_for('static', filename='img/scenes/dish-G013.png') }}" alt=""></span><span class="v-dish__name">ラーメン</span><span class="v-dish__rate">食べたい</span></li>
-            <li class="v-dish" style="--k:1"><span class="v-dish__plate"><img src="{{ url_for('static', filename='img/scenes/dish-G007.png') }}" alt=""></span><span class="v-dish__name">中華</span><span class="v-dish__rate">やや食べたい</span></li>
-            <li class="v-dish" style="--k:2"><span class="v-dish__plate"><img src="{{ url_for('static', filename='img/scenes/dish-G008.png') }}" alt=""></span><span class="v-dish__name">焼肉</span><span class="v-dish__rate">普通</span></li>
-          </ul>
-        </div>
-      </div>
-      <span class="deco" data-layer style="--i:2; --d:2.2; width:40px; height:40px; left:6%; bottom:14%; background:#E7B3A0"></span>
-    </div>
-  </section>
-
-  {# 3. 食卓：みんなのお皿が集まる #}
-  <section class="scene" data-title="みんなの食卓" data-blob="table" data-blob-color="#BFD3BE" data-pose="listening">
-    <div class="scene__stage">
-      <div class="scene__info">
-        <p class="scene__label" data-layer style="--i:0">3　食卓に集める</p>
-        <h2 class="scene__title">
-          <span class="tele" data-layer style="--i:1"><span>みんなが「いいね」と</span></span>
-          <span class="tele" data-layer style="--i:2"><span>言えるお皿を選ぶ。</span></span>
-        </h2>
-        <p class="scene__text" data-layer style="--i:3">ひとりの「避けたい」も大事にするよ。全員がそろったら、献立を考え始めるね。</p>
-      </div>
-      <div class="scene__visual mask" data-layer style="--i:1" aria-hidden="true">
-        <div class="mask__inner v-table-bg">
-          <div class="v-table">
-            <span class="v-table__top"></span>
-            <span class="v-seat" style="--sx:-40%; --sy:-68%">さくら</span>
-            <span class="v-seat" style="--sx:40%; --sy:-68%">ゆうき</span>
-            <span class="v-seat" style="--sx:-40%; --sy:68%">はる</span>
-            <span class="v-seat" style="--sx:40%; --sy:68%">みなと</span>
-            <span class="v-tplate" style="--x:-90%; --y:-60%; --k:0"></span>
-            <span class="v-tplate" style="--x:90%; --y:-60%; --k:1"></span>
-            <span class="v-tplate" style="--x:-90%; --y:60%; --k:2"></span>
-            <span class="v-tplate" style="--x:90%; --y:60%; --k:3"></span>
-            <span class="v-tplate v-tplate--center"><span>中華</span></span>
-          </div>
-        </div>
+  <section class="tp-seat" id="seat" aria-labelledby="seat-title">
+    <a class="tp-back" href="#" data-go="door"><span aria-hidden="true">←</span> もどる</a>
+    <div class="tp-chef">
+      <p class="tp-title">グループ名を入れて、ベルを鳴らそう</p>
+      <div class="tp-bell" aria-hidden="true">
+        <svg viewBox="0 0 180 130" aria-hidden="true"><defs><linearGradient id="tp-gold"><stop stop-color="#af6423"/><stop offset=".28" stop-color="#ffe49a"/><stop offset=".44" stop-color="#fff1be"/><stop offset=".76" stop-color="#e4a746"/><stop offset="1" stop-color="#a35a20"/></linearGradient></defs><g stroke="#874c25" stroke-width="2.5" fill="url(#tp-gold)"><ellipse cx="90" cy="104" rx="79" ry="18" fill="#79442c"/><ellipse cx="90" cy="98" rx="78" ry="17" fill="#ac6439"/><path d="M84 33V17H96V33"/><rect class="tp-knob" x="72" y="9" width="36" height="12" rx="6"/><path d="M27 90Q31 31 90 28Q149 31 153 90Q90 110 27 90Z"/><path d="M23 87Q90 105 157 87L161 96Q90 116 19 96Z"/></g><path d="M45 67Q50 51 68 43" fill="none" stroke="#fff4cb" stroke-width="7" stroke-linecap="round"/><path d="M90 81Q70 64 90 58Q110 64 90 81" fill="#ab6229"/></svg>
+        <span class="tp-chime">✦ ♪</span>
       </div>
     </div>
-  </section>
-
-  {# 4. 集合駅：まんなかの駅 #}
-  <section class="scene" data-title="まんなかの駅" data-blob="pin" data-blob-color="#F5D7A1" data-pose="thinking">
-    <div class="scene__stage">
-      <div class="scene__info">
-        <p class="scene__label" data-layer style="--i:0">4　駅を決める</p>
-        <h2 class="scene__title">
-          <span class="tele" data-layer style="--i:1"><span>食卓を置くのは、</span></span>
-          <span class="tele" data-layer style="--i:2"><span>みんなのまんなか。</span></span>
-        </h2>
-        <p class="scene__text" data-layer style="--i:3">それぞれの最寄り駅から、かかる時間がなるべくそろう駅を探すよ。</p>
-      </div>
-      <div class="scene__visual mask" data-layer style="--i:1">
-        <div class="mask__inner v-map-bg">
-          <svg class="v-map" viewBox="0 0 400 300" role="img" aria-label="4人の最寄り駅から、まんなかの駅へ線がのびる図">
-            <g fill="none" stroke="#E8DCCB" stroke-width="1">
-              <path d="M0 60H400M0 120H400M0 180H400M0 240H400M80 0V300M160 0V300M240 0V300M320 0V300"/>
-            </g>
-            <g class="v-map__lines" fill="none" stroke="#A9512F" stroke-width="3" stroke-linecap="round">
-              <path pathLength="1" style="--k:0" d="M50 50 Q120 90 200 150"/>
-              <path pathLength="1" style="--k:1" d="M350 60 Q280 100 200 150"/>
-              <path pathLength="1" style="--k:2" d="M60 250 Q130 210 200 150"/>
-              <path pathLength="1" style="--k:3" d="M345 245 Q270 200 200 150"/>
-            </g>
-            <g fill="#fff" stroke="#453D33" stroke-width="2">
-              <circle cx="50" cy="50" r="9"/><circle cx="350" cy="60" r="9"/><circle cx="60" cy="250" r="9"/><circle cx="345" cy="245" r="9"/>
-            </g>
-            <circle cx="200" cy="150" r="20" fill="#245243"/><circle cx="200" cy="150" r="8" fill="#fff"/>
-          </svg>
-          <p class="v-station"><span class="v-station__caption">（例）みんなの食卓</span>新宿</p>
-        </div>
-      </div>
-      <span class="deco" data-layer style="--i:2; --d:1.6; width:44px; height:44px; right:46%; top:12%; background:#8CA58B"></span>
-    </div>
-  </section>
-
-  {# 5. グループを作る：今までのトップのフォーム（送る値・URL は変えていない） #}
-  <section class="scene scene--form" id="create" data-title="グループを作る" data-blob="star" data-blob-color="#FBE9DC" data-pose="served">
-    <div class="scene__stage">
-      <div class="scene__info">
-        <p class="scene__label" data-layer style="--i:0">5　はじめる</p>
-        <h1 data-layer style="--i:1">グループを作る</h1>
-        <p class="lead" data-layer style="--i:2">料理人のポムが、みんなの好みと最寄り駅から、集まりやすい駅とお店を考えます。</p>
-        <form action="/groups" method="post" class="ticket" data-layer style="--i:3">
-          <div class="ticket-head"><p class="order-title">予約票</p></div>
-          <div class="ticket-row">
-          <label for="group_name" class="label">グループ名</label>
-          {# pattern：空白だけの名前は受け付けない。長さの上限は30文字。
-             autofocus は外した（場面が並ぶので、開いたとたんにフォームへ飛ばないように） #}
-          <input type="text" id="group_name" name="group_name" class="input"
-                 placeholder="例：ゼミの打ち上げ" required
-                 maxlength="30" pattern=".*\S.*"
-                 data-error-msg="名称を入力してください" data-error-id="group-name-error">
-          <span class="ticket-check" aria-hidden="true">✓</span>
-          <p id="group-name-error" class="error" hidden></p>
-          </div>
-          <button type="submit" class="btn btn-primary">作成する</button>
-          <img class="ticket-pencil" src="{{ url_for('static', filename='img/scenes/prop-order-ticket-pencil.png') }}" alt="" aria-hidden="true">
-        </form>
-      </div>
+    <div class="tp-counter tp-counter--seat">
+      <form action="/groups" method="post" class="tp-ticket">
+        <h2 class="tp-ribbon" id="seat-title">予約票</h2>
+        <label for="group_name" class="label">グループ名</label>
+        <input type="text" id="group_name" name="group_name" class="input" required maxlength="30" pattern=".*\S.*"
+               data-error-msg="グループ名を入れてください" data-error-id="group-name-error">
+        <p id="group-name-error" class="error" hidden></p>
+        <button type="submit" class="tp-btn">グループを作成</button>
+      </form>
     </div>
   </section>
 </div>
