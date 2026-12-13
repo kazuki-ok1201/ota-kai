@@ -46,6 +46,27 @@ DUMMY = {
         "buttons": ["特にない", "辛いもの", "生もの"],
         "placeholder": "例：お寿司は苦手",
     },
+    # チャット（注文メモ帳）：A への提案の値（reply・question・memo・accepted・retry）を渡したとき
+    "chat_memo": {
+        "messages": [],
+        "reply": "なるほど。焼肉・ホルモンが気になって、中華は避けたい気分なんだね。",
+        "question": "避けたいものはあるかな。なければ「特にない」を押してね。",
+        "buttons": ["特にない", "居酒屋", "和食", "中華", "焼肉・ホルモン", "カフェ・スイーツ"],
+        "placeholder": "例：焼肉かな、でも中華は無理",
+        "back_url": "/preview/chat_memo",
+        "memo": [{"label": "食べたいもの", "text": "焼肉かな、でも中華は無理"}],
+        "accepted": True,
+    },
+    "chat_retry": {
+        "messages": [],
+        "reply": "ごめんね、うまく読み取れなかったよ。",
+        "question": "今日は、どんなごはんにしようか。ボタンでも文章でも大丈夫だよ。",
+        "buttons": ["なんでもいい", "居酒屋", "和食", "中華", "焼肉・ホルモン", "カフェ・スイーツ"],
+        "placeholder": "例：焼肉かな、でも中華は無理",
+        "back_url": "",
+        "memo": [],
+        "retry": True,
+    },
     "confirm": {
         "genres": [
             {"code": "G008", "name": "焼肉・ホルモン", "rating": 2, "estimated": False},
@@ -166,6 +187,8 @@ TEMPLATES = {
     "form": "form.html",
     "form_error": "form.html",
     "chat": "chat.html",
+    "chat_memo": "chat.html",
+    "chat_retry": "chat.html",
     "confirm": "confirm.html",
     "confirm_str": "confirm.html",
     "confirm_none": "confirm.html",

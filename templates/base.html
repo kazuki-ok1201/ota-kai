@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="ja">
+{# data-vt：ページの切り替えの強さ。行き先の画面で決まる（チャットは calm：その場で中身だけ入れ替える。vt.css） #}
+<html lang="ja" data-vt="{% block vt %}strong{% endblock %}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,18 +15,30 @@
     }, 3000);
   </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {# ページの切り替え（今の画面が上へ出て、次の画面が下から入る。強さ「強」）と、見出しの丸ゴシック・伝票の見た目。
+     vt.js は defer なしで読む（切り替えの始まり pagereveal を取りこぼさないため）。
+     #vt-ready まで読み込んでから描く（切り替えの途中で中身が欠けないように） #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vt.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='order.css') }}">
+  <script src="{{ url_for('static', filename='vt.js') }}"></script>
+  <link rel="expect" href="#vt-ready" blocking="render">
   <script src="{{ url_for('static', filename='form.js') }}" defer></script>
   <script src="{{ url_for('static', filename='motion.js') }}" defer></script>
+  {# 画面ごとに追加で読むCSS・JavaScript（今はトップの場面の演出だけが使う） #}
+  {% block head %}{% endblock %}
 </head>
 <body>
   {# header_class：トップと回答フォームは「 is-large」でロゴを大きく出す（最初に見る画面なので） #}
   <header class="site-header{% block header_class %}{% endblock %}">
     {# ロゴ：「ごちまる」（スプーンとフォークのリース）。アプリ名は仮置き。素材の出どころは docs/進捗/素材管理.md #}
     <img class="logo" src="{{ url_for('static', filename='img/logos/logo-gochimaru-badge.png') }}" alt="ごちまる" width="256" height="249">
+    {# ヘッダーに足すもの（今はチャットの「注文メモ帳」だけ） #}
+    {% block header_extra %}{% endblock %}
   </header>
   {# main_class：画面ごとの配置（page-centered＝中身を画面の真ん中にまとめる） #}
   <main class="container{% block main_class %}{% endblock %}">
     {% block content %}{% endblock %}
+    <span id="vt-ready" hidden></span>
   </main>
   {# ホットペッパーグルメ Webサービスのクレジット（ご利用案内で、API を使うサイトの全画面に表示する義務。Issue #15）。
      ネットが切れても出るように、画像ではなくテキスト形式を使う。文言は変えない

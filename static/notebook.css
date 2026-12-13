@@ -1,0 +1,336 @@
+/* （担当：B 小出）回答フォームとチャットで読む。デザインラボの試作 2026-12-13_claude_chat-notebook の kit/notebook.css */
+/* 注文メモ帳のチャット（試作）
+   見本：06-screens/04-chat/proposals/2026-12-13_chatgpt_notebook/design.html と screens/
+   - 左に大きなポム（ラボの動く SVG）、右に名札つきの「ミルクの丸窓」
+   - 丸窓の上段に返事（すぐ全部出る）、下段に次の質問（1字ずつ出る）
+   - 答える伝票は、ラボの紙（24px の罫線・ミシン目・紙の質感）に、重ね紙と右下の折れ目を足す（紙 B「重ね紙」）
+   - 前のやりとりは本文に出さず、右上の「注文メモ帳」にためる
+   色・書体・罫線は world.css と style.css の値を使う */
+
+.nb-main { max-width: 560px; padding-bottom: 32px; }
+
+/* ---- ヘッダー：右上の「注文メモ帳」と件数 ---- */
+.nb-header { position: relative; justify-content: center; }
+.site-header.nb-header { padding: 8px 16px; }
+.nb-book-open {
+  position: absolute; right: max(8px, calc(50% - 272px)); top: 50%; transform: translateY(-50%);
+  display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 6px;
+  font-size: 14px; font-weight: bold; color: var(--accent); text-decoration: none; border-radius: 6px;
+}
+.nb-book-open svg { width: 23px; height: 29px; flex-shrink: 0; }
+.nb-book-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.nb-book-open:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.nb-tally {
+  display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px;
+  background: var(--accent); color: #fff; font-size: 14px; line-height: 1;
+}
+@media (max-width: 354px) { .nb-book-open svg { display: none; } }
+
+/* ---- ポムと丸窓 ---- */
+.nb-scene {
+  position: relative; display: grid; grid-template-columns: 41% minmax(0, 1fr); align-items: center;
+  padding: 8px 0 14px; background: radial-gradient(ellipse at 24% 66%, #fae2bc, transparent 53%);
+}
+@media (min-width: 540px) { .nb-scene { grid-template-columns: 204px 1fr; } }
+@media (max-width: 374px) { .nb-scene { grid-template-columns: 39% minmax(0, 1fr); } }
+.order-stage.nb-plate { grid-column: 1; grid-row: 1; width: 100%; aspect-ratio: .79; margin: 0; pointer-events: none; }
+/* ポムが立つお皿 */
+.nb-plate::before {
+  content: ""; position: absolute; inset: 78% 4% 1%; border-radius: 50%; background: #ffe9cd;
+  box-shadow: inset 0 0 0 4px #fffaf0, 0 3px 0 #e8c69c, 0 9px 12px #935e2617;
+}
+.order-stage.nb-plate .pomu { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 88%; }
+/* ここではポムをくり返し動かさない（体の呼吸・うなずきの くり返し は止め、仕草は1回ずつ） */
+.nb-plate .pomu-body-group { animation: none !important; }
+.nb-plate [data-state="listening"] .pomu-body-group { animation: none; }
+/* 話していないときは、口を小さく閉じる */
+.nb-chat:not(:has(.nb-lines.is-telling)) .nb-plate .pomu-mouth-open { animation: none; transform-origin: 200px 212px; transform: scaleY(.45); }
+
+.nb-milk {
+  grid-column: 2; grid-row: 1; position: relative; display: grid; align-content: center; min-height: 136px;
+  margin: 8px 0 14px; padding: 25px 8px 23px; text-align: center; cursor: pointer;
+  background: #fffef8; border: 2px solid #f3e2c7; border-radius: 38% 43% 40% 35% / 42% 45% 40% 44%;
+  box-shadow: 0 3px 0 #ecd7b9, 0 9px 17px #75492410;
+}
+@media (min-width: 540px) { .nb-milk { padding: 33px 18px; } }
+.nb-milk:has(.nb-ack) { border-radius: 34% 36% 38% 34% / 29% 32% 34% 35%; }
+/* ポムの方を向いた、しっぽ */
+.nb-milk::after {
+  content: ""; position: absolute; left: -10px; bottom: 28%; width: 24px; height: 21px;
+  clip-path: polygon(0 81%, 100% 0, 100% 100%); background: #fffef8;
+}
+.nb-milk:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+/* 名札 */
+.nb-tag {
+  position: absolute; left: 12%; top: -11px; padding: 0 14px; border-radius: 20px;
+  background: #934229; color: #fff; font-size: 14px; font-weight: bold; line-height: 26px; letter-spacing: 3px;
+  border: 2px solid #fff5df; box-shadow: 0 2px 4px #79432738; transform: rotate(-4deg);
+}
+/* 上段：返事。次の答えを受け取るまで残す */
+.nb-ack {
+  margin: 0 7% 7px; padding: 0 0 6px; border-bottom: 1px dashed #dbb99a;
+  color: #8a4227; font-size: 16px; font-weight: bold; line-height: 24px; overflow-wrap: anywhere; text-wrap: balance;
+}
+/* 下段：次の質問（story.js で1行ずつ・1字ずつ） */
+.nb-lines { margin: 0; min-width: 0; }
+.nb-lines .tele { display: block; margin: 0; font-size: 16px; font-weight: bold; line-height: 25px; text-wrap: balance; }
+.nb-lines .tele > span { display: inline-block; max-width: 100%; padding: 0; background: transparent; color: var(--text); overflow-wrap: anywhere; }
+@media (min-width: 540px) { .nb-lines .tele { line-height: 30px; } }
+.nb-milk .story-line.is-shown { animation: nb-line .14s ease-out; }
+@keyframes nb-line { from { opacity: 0; transform: translateY(3px); } }
+/* 文字送りの途中だけ、右下に三点 */
+.nb-milk:has(.is-telling)::before {
+  content: ""; position: absolute; bottom: 10px; left: 48%; width: 4px; height: 4px; border-radius: 50%;
+  background: #ab5937; box-shadow: -8px 0 #ab5937, 8px 0 #ab5937; animation: nb-dots .75s infinite alternate;
+}
+@keyframes nb-dots { from { opacity: .3; } to { opacity: 1; } }
+
+/* ---- 答える伝票 ---- */
+.nb-answer { position: relative; }
+.nb-answer .chat-back { display: flex; justify-content: flex-end; margin: 0 0 4px; }
+/* 伝票綴り（提案 A）：上の1枚に書いて、ミシン目からちぎってポムへ渡す。下には次の伝票が待っている */
+.nb-stack { position: relative; isolation: isolate; --curl: 26px; margin: 6px 0 14px; }
+/* 下で待っている次の伝票（端が 6px 見える）と、その下の綴りの厚み */
+.nb-stack::before {
+  content: ""; position: absolute; inset: 10px 0 -6px; z-index: -1; border-radius: 4px 4px 10px 10px;
+  background: var(--paper) url(/static/img/scenes/paper-cream.png) 0 0 / 256px 256px;
+  box-shadow: inset 0 -1px 0 #e6d3b4, 0 3px 0 -1px #f2e2c6, 0 4px 0 -1px #d9c09a, 0 9px 14px #6f48201f;
+  transform: rotate(-.6deg); transform-origin: 50% 0;
+}
+.nb-order.ticket {
+  display: flex; flex-direction: column; margin: 0; padding: var(--line) 16px var(--line);
+  box-shadow: 0 1px 0 #e3cfae, 0 2px 4px #76471724;
+  /* 右下の角を三角に切る（めくれた角。切れたところから、下の伝票が見える） */
+  clip-path: polygon(0 -8px, 100% -8px, 100% calc(100% - var(--curl)), calc(100% - var(--curl)) 100%, 0 100%);
+}
+/* ミシン目のすぐ下の点線は、役目が同じなので出さない。紙の繊維も重ねない（飾りを減らす） */
+.nb-order.ticket::after { display: none; }
+.nb-grain { display: none; }
+/* めくれた角：切った三角を、折り目（ななめの線）で手前へ返した形。先は明るく、折り目は少し暗い */
+.nb-stack::after {
+  content: ""; position: absolute; right: 0; bottom: 0; width: var(--curl); height: var(--curl);
+  z-index: 2; pointer-events: none; clip-path: polygon(0 0, 100% 0, 0 100%);
+  background: linear-gradient(to bottom right, #fdf6e8 0%, #efdcbc 38%, #d9bb8e 49%, #b99566 50%, transparent 50.5%);
+}
+.nb-print { display: flex; align-items: center; justify-content: space-between; height: var(--line); margin: 0; }
+.nb-order .order-title, .nb-menu__title { margin: 0; font-size: 19px; line-height: var(--line); letter-spacing: .09em; color: var(--accent); font-family: var(--font-round); }
+.nb-num, .nb-count { color: var(--muted); font-size: 14px; letter-spacing: .07em; }
+/* ポムの書き添え（鉛筆と、波線） */
+.nb-note { display: flex; align-items: center; gap: 6px; height: var(--line); margin: 0; font-size: 14px; font-weight: bold; color: #764431; letter-spacing: .05em; }
+.nb-note::before {
+  content: ""; width: 15px; height: 4px; border-radius: 1px; transform: rotate(-37deg);
+  background: linear-gradient(90deg, #c59253 18%, #9c5133 18% 81%, #d9a77e 81%);
+}
+.nb-note span { transform: rotate(-1.6deg); text-decoration: underline wavy #d9b897; text-underline-offset: 3px; }
+
+/* 文の欄（world.css の自動で伸びる欄。48px から 24px ずつ） */
+.nb-field { margin-top: var(--line); }
+.nb-field .input-caption { display: block; margin: 0; line-height: var(--line); font-size: 14px; font-weight: bold; color: var(--muted); }
+.nb-order textarea.chat-text {
+  display: block; width: 100%; margin: 0; height: calc(var(--line) * 2); min-height: calc(var(--line) * 2); max-height: calc(var(--line) * 7);
+  padding: 10px 12px; line-height: var(--line); resize: none; overflow-y: hidden; font: inherit; font-size: 16px;
+  border: 2px solid var(--field); border-radius: 6px; background: #fff; color: var(--text); overflow-wrap: anywhere;
+}
+.nb-order textarea.chat-text.is-full { overflow-y: auto; }
+.nb-order textarea.chat-text::placeholder { color: var(--muted); opacity: 1; }
+.nb-order textarea.chat-text:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-light); }
+.nb-error { margin: 0; line-height: var(--line); color: var(--error); font-size: 14px; font-weight: bold; }
+
+/* ボタン：押すのはテラコッタ。札は白い紙の札 */
+.nb-order button { font: inherit; }
+.nb-actions, .nb-single, .nb-tags, .nb-menu__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--line) 8px; }
+/* 札の行と行の間は、罫線1行（24px）あける（押し間違えにくく） */
+.nb-actions { margin-top: var(--line); }
+.nb-order .btn {
+  width: 100%; height: calc(var(--line) * 2); min-height: 0; margin: 0; padding: 0 8px; line-height: 1.25;
+  border-radius: 6px; font-weight: bold;
+}
+.nb-btn {
+  display: flex; align-items: center; justify-content: center; height: calc(var(--line) * 2); padding: 0 6px;
+  border: 1px solid var(--field); border-radius: 6px; background: #fffdf8; color: var(--accent); font-weight: bold;
+  line-height: 1.25; cursor: pointer; text-align: center;
+}
+.nb-btn:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.nb-single { margin-top: var(--line); }
+.nb-single .nb-btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.nb-link {
+  display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 8px;
+  border: 0; background: transparent; color: var(--accent); font-size: 14px; font-weight: bold;
+  text-decoration: underline; text-underline-offset: 4px; cursor: pointer;
+}
+.nb-link:disabled { color: var(--muted); text-decoration: none; cursor: default; }
+.nb-order :focus-visible, .nb-milk:focus-visible { outline: 3px solid #77351e; outline-offset: 2px; }
+
+/* お品書き */
+.nb-menu { margin: var(--line) 0 0; }
+.nb-menu > summary {
+  display: flex; align-items: center; justify-content: center; min-height: 48px; list-style: none;
+  color: var(--accent); font-size: 14px; font-weight: bold; text-decoration: underline; text-underline-offset: 4px; cursor: pointer;
+}
+.nb-menu > summary::-webkit-details-marker { display: none; }
+/* 帳面の小さな印 */
+.nb-menu > summary::before {
+  content: ""; width: 15px; height: 17px; margin-right: 8px; border: 1px solid; border-radius: 2px;
+  background: repeating-linear-gradient(currentColor 0 1px, transparent 1px 4px) center / 9px 9px no-repeat;
+}
+/* 読み取れなかったとき・札を選んでいるときは、入口を目立たせる */
+.nb-menu[data-highlight]:not([open]) > summary, .nb-menu.has-picks:not([open]) > summary {
+  background: #fff0de; border: 2px solid var(--accent); border-radius: 6px; font-size: 16px; text-decoration: none;
+}
+.nb-menu__head { margin-top: 0; }
+.js .nb-menu[open] > summary { display: none; }
+.nb-tags { margin-top: var(--line); }
+.nb-tags .menu-tag { padding: 0; height: calc(var(--line) * 2); }
+.nb-tags .menu-tag span {
+  height: 48px; padding: 0 4px; justify-content: center; text-align: center; font-size: 14px; line-height: 19px;
+  white-space: normal; text-wrap: balance; border-width: 1px;
+}
+.nb-tags .menu-tag input:checked + span { padding: 0 3px 0 31px; border-width: 2px; }
+.nb-tags .menu-tag input:checked + span::before { left: 4px; }
+.nb-menu__actions { margin-top: var(--line); grid-template-columns: 1fr; }
+.nb-bottom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+.nb-bottom > :only-child { grid-column: 1 / -1; }
+.nb-extra { margin: 0 auto; }
+
+/* 1つ押すと進む質問の「＋ことばを添える」 */
+.nb-add { margin-top: var(--line); }
+.nb-add > summary { list-style: none; }
+.nb-add > summary::-webkit-details-marker { display: none; }
+.nb-add .nb-field { margin-top: 0; }
+
+/* お品書きを開いているあいだ（JS）：送信と「なんでもいい」は隠す */
+.nb-order.is-menu > .nb-actions { display: none; }
+.nb-order.is-menu > .nb-field { display: none; }
+.nb-menu .nb-field { margin-top: 0; }
+
+/* ---- 送るとき（提案 A）：上の1枚の、ミシン目より上（見出しと答えの2行）をちぎって、ポムの手へ渡す ----
+   ちぎった下からは、次の伝票（番号が1つ進む）が見える。伝票全体は薄くも小さくもしない */
+.nb-chat.is-sending .nb-answer { pointer-events: none; }
+/* 書いた答えは、ちぎる紙に移ったので、欄の中では見せない（送る値はそのまま） */
+.nb-chat.is-sending .nb-order textarea.chat-text { color: transparent; }
+.nb-chat.is-sending .nb-order :is(.nb-field, .nb-actions, .nb-menu, .nb-single, .nb-add, .nb-error) { opacity: .5; transition: opacity .15s; }
+.nb-tear.ticket {
+  position: fixed; z-index: 20; margin: 0; padding: var(--line) 16px 0; pointer-events: none; border-radius: 4px 4px 0 0;
+  box-shadow: 0 3px 8px #6f482033; transform-origin: 50% 50%;
+  /* 下の辺：ちぎったミシン目（丸い穴の半分） */
+  -webkit-mask: radial-gradient(circle at 7px 100%, #0000 4px, #000 4.5px) 0 100% / 14px 8px repeat-x, linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 7px) no-repeat;
+  mask: radial-gradient(circle at 7px 100%, #0000 4px, #000 4.5px) 0 100% / 14px 8px repeat-x, linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 7px) no-repeat;
+}
+.nb-tear.ticket::after { display: none; }
+.nb-tear .order-title { margin: 0; font-size: 19px; line-height: var(--line); letter-spacing: .09em; color: var(--accent); font-family: var(--font-round); }
+.nb-tear__ans {
+  height: calc(var(--line) + 8px); margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--brand); font-size: 16px; font-weight: bold; line-height: var(--line); letter-spacing: .03em;
+}
+
+/* ---- ポムの仕草（基本は B、受け取ったときだけ C）。見本 design.html の art と同じ形 ---- */
+.nb-plate .pomu[data-act] .pomu-face { transform-origin: 200px 205px; }
+.nb-plate .pomu[data-act="hear"] .pomu-face { transform: translateY(10px); }
+.nb-plate .pomu[data-act="hear"] .pomu-eye-lid ellipse { cy: 201px; ry: 8px; }
+.nb-plate .pomu[data-act="hear"] .pomu-root { transform: rotate(-4deg); }
+.nb-plate .pomu[data-act="welcome"] .pomu-arm-right { transform: rotate(-106deg); }
+.nb-plate .pomu[data-act="take"] .pomu-arm-left, .nb-plate .pomu[data-act="take"] .pomu-arm-right { display: none; }
+.nb-plate .pomu[data-act="take"] .pomu-face > ellipse { opacity: 1; rx: 17px; }
+/* 受け取る手を伸ばす（B）：両手を広げて前へ上げ、顔は伝票の方へ（腕は体の後ろに描かれているので、外へ開く） */
+.nb-plate .pomu[data-act="reach"] .pomu-arm-left { transform: rotate(48deg); }
+.nb-plate .pomu[data-act="reach"] .pomu-arm-right { transform: rotate(-48deg); }
+.nb-plate .pomu[data-act="reach"] .pomu-face { transform: translate(4px, 8px); }
+.nb-plate .pomu[data-act="reach"] .pomu-root { transform: rotate(3deg); }
+/* 首をかしげる（B）：読み取れなかった・聞き返すとき。メモは受け取らない */
+.nb-plate .pomu[data-act="tilt"] .pomu-root { transform: rotate(-9deg); }
+.nb-plate .pomu[data-act="tilt"] .pomu-face { transform: translateX(-4px); }
+@media (prefers-reduced-motion: no-preference) {
+  .nb-plate .pomu[data-act="hear"] .pomu-face { animation: nb-look .34s ease-out; }
+  .nb-plate .pomu[data-act="welcome"] .pomu-arm-right { animation: nb-offer .68s ease-out; }
+  .nb-plate .pomu[data-act="agree"] .pomu-body-group { animation: nb-yes .44s ease-in-out !important; }
+  .nb-plate .pomu[data-act="take"] .pomu-body-group { animation: nb-hop .5s ease-out !important; }
+  .nb-plate .pomu[data-act="reach"] :is(.pomu-arm-left, .pomu-arm-right, .pomu-face) { animation: nb-look .22s ease-out; }
+  .nb-plate .pomu[data-act="tilt"] .pomu-root { animation: nb-tilt .36s ease-out; }
+  @keyframes nb-tilt { from { transform: rotate(5deg); } }
+  .nb-plate .pomu.is-finished .pomu-body-group { animation: nb-finish .38s ease-out !important; }
+  @keyframes nb-look { from { transform: none; } }
+  @keyframes nb-offer { 0% { transform: none; } 55% { transform: rotate(-125deg); } }
+  @keyframes nb-yes { 42% { transform: translateY(11px) rotate(3deg); } }
+  @keyframes nb-hop { 30% { transform: scaleY(.96); } 60% { transform: translateY(-9px) rotate(-2deg); } }
+  @keyframes nb-finish { 50% { transform: translateY(5px) rotate(1.5deg); } }
+}
+
+/* ---- 注文メモ帳 ---- */
+.nb-book {
+  width: min(430px, 92vw); max-width: none; max-height: 82dvh; padding: 0; overflow-y: auto; overscroll-behavior: contain;
+  border: 0; border-left: 8px solid var(--accent); border-radius: 8px 12px 12px 8px; color: var(--text); background: var(--bg);
+  box-shadow: 0 7px 0 #dac29e, 0 10px 0 #9d5338, 0 25px 64px #36221252;
+}
+.nb-book::backdrop { background: #37271d77; }
+body:has(.nb-book[open]) { overflow: hidden; }
+.nb-book__head {
+  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 8px 4px 19px; border-bottom: 1px dashed #d8b990; background: #fff9eb;
+}
+.nb-book__head h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 19px; letter-spacing: .06em; color: #8d4028; font-family: var(--font-round); }
+.nb-book__total { font-size: 14px; color: var(--muted); letter-spacing: 0; }
+.nb-book__empty { margin: 0; padding: 35px 8px; text-align: center; line-height: 1.8; }
+.nb-book__list { display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 21px 21px 29px; list-style: none; }
+.nb-book .chat-slip { width: 100%; max-width: none; align-self: stretch; padding: 12px 15px 8px; transform: rotate(-1.3deg); }
+.nb-book .chat-slip:nth-child(even) { transform: rotate(.8deg); }
+.nb-book .chat-slip__label { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; letter-spacing: .06em; color: var(--muted); }
+.nb-book .chat-slip__line { font-size: 16px; font-weight: bold; color: var(--brand); line-height: 24px; padding: 3px 0; white-space: pre-wrap; overflow-wrap: anywhere; letter-spacing: .03em; }
+@media (prefers-reduced-motion: no-preference) {
+  .nb-book[open] { animation: nb-open .22s ease-out; }
+  @keyframes nb-open { from { opacity: 0; transform: translateY(9px) rotate(.8deg); } }
+}
+/* 確認画面の代わりのページ */
+.nb-book--page { display: block; position: static; width: auto; margin: 16px 0; box-shadow: 0 4px 0 #dac29e; }
+.nb-confirm__title { font-size: 22px; }
+.nb-confirm__back .btn { margin-top: 8px; }
+.nb-confirm__again { text-align: center; }
+
+/* 動きを減らす設定：動きを止める（判子・表情は止まった絵で切り替える） */
+@media (prefers-reduced-motion: reduce) {
+  .nb-chat *, .nb-chat *::before, .nb-chat *::after { animation: none !important; transition: none !important; }
+}
+
+/* 日本語を、文節の切れ目で折り返す（「ヘルシ／ー」「食べた／い」のような切れ方をさせない）。
+   word-break: auto-phrase に対応しないブラウザでは、ふつうの折り返しのまま */
+.nb-lines .tele > span, .nb-ack, .nb-btn, .nb-tags .menu-tag span { word-break: auto-phrase; }
+
+/* ==== 回答フォーム（あいさつ →「注文票を書く」→ 注文票）：チャットと同じ場面・同じ伝票綴り ==== */
+/* あいさつのあいだは、料理の絵がポムのまわりに漂う（丸窓の文字には重ねない） */
+.nb-form .nb-dish { z-index: 1; }
+.nb-form .nb-milk { z-index: 2; }
+.js .nb-form.is-open .nb-dish { opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+/* せりふを出しているあいだ、丸窓の右下に三点（チャットと同じ） */
+.nb-form.is-telling .nb-milk::before {
+  content: ""; position: absolute; bottom: 10px; left: 48%; width: 4px; height: 4px; border-radius: 50%;
+  background: #ab5937; box-shadow: -8px 0 #ab5937, 8px 0 #ab5937; animation: nb-dots .75s infinite alternate;
+}
+.nb-greet-actions { margin: 8px 0 0; text-align: center; }
+.nb-greet-to { margin: 0 0 8px; line-height: var(--line); font-size: 16px; font-weight: bold; color: var(--text); }
+.nb-greet-to span, .nb-slip .nb-to span { font-weight: normal; color: var(--muted); }
+.nb-greet-actions .btn { width: 100%; }
+/* 場面の切り替え（JavaScript があるときだけ。ないときは、あいさつと注文票を縦に並べる） */
+.js .nb-form:not(.is-open) .nb-answer { display: none; }
+.js .nb-form.is-open .nb-greet-actions { display: none; }
+
+/* 注文票：見出し「注文票」と宛名の2行は、送るときにちぎってポムへ渡す部分 */
+.nb-slip .nb-to { margin: 0; height: var(--line); line-height: var(--line); font-size: 16px; font-weight: bold; color: var(--text); }
+.nb-slip.ticket .btn.nb-next { width: 100%; }
+.nb-slip .ticket-row .label { font-weight: bold; }
+/* 予算は1つだけ選ぶので、丸い印（選ぶと、中が塗られて丸い判子） */
+.nb-slip .choice span::before { border-radius: 50%; }
+.nb-slip .choice input:checked + span::before { content: ""; background: radial-gradient(circle, var(--stamp) 0 4px, #fff 4.5px); }
+/* 受付の判子は、ちぎる2行の右に押す */
+.nb-slip .ticket-stamp { right: 12px; top: 4px; width: 76px; height: 76px; }
+/* 送るあいだ：欄と「次へ」は薄く、押せない（伝票そのものは薄くしない） */
+.nb-form.is-sending .nb-answer { pointer-events: none; }
+.nb-form.is-sending .nb-slip :is(.ticket-row, .nb-next) { opacity: .5; transition: opacity .15s; }
+/* ちぎった紙にも、受付の判子が付いたまま */
+.nb-tear .nb-tear__stamp { display: block; right: 12px; top: 4px; width: 76px; height: 76px; animation: none; }
+.nb-tear .nb-to { margin: 0; height: var(--line); line-height: var(--line); font-size: 16px; font-weight: bold; color: var(--text); }
+.nb-tear .nb-to span { font-weight: normal; color: var(--muted); }
+/* あいさつは言葉が長いので、丸窓の左右の余白を少し詰める */
+.nb-form:not(.is-open) .nb-milk { padding-inline: 4px; }
+/* 伝票の見出しは、注文票もチャットも同じ細さ（入れ替わるときに太さが変わらないように） */
+.nb-order .order-title { font-weight: normal; }
+/* 「次へ」は予算の札から罫線1行あける */
+.nb-slip.ticket .btn.nb-next { margin-top: var(--line); }

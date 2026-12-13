@@ -3,7 +3,6 @@
 // - 駅名を、Dの駅一覧（datalist）にあるものだけにする
 // - チャットで空のまま送信しない
 // - 送信ボタンの2度押しを防ぐ
-// - 回答フォームの「あいさつ → 注文票」の切り替え
 // - 幹事画面の締め切り後に「献立を考えています」を出す
 // ※ 画面側のチェックは外せるので、本当のチェックは app.py（A）でも行う
 
@@ -13,18 +12,7 @@ function normalizeStation(value) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  // 0. 回答フォーム：「注文票を書く」を押したら、あいさつを閉じてフォームを出す（style.css の .order-steps）
-  document.querySelectorAll("[data-order-steps]").forEach((steps) => {
-    const open = steps.querySelector("[data-open-order]");
-    if (!open) return;
-    open.addEventListener("click", (e) => {
-      e.preventDefault();
-      steps.classList.add("is-open");
-      window.scrollTo(0, 0);
-      const first = steps.querySelector("form input:not([type=hidden])");
-      if (first) first.focus();
-    });
-  });
+  // 0. 回答フォームの「あいさつ → 注文票」の切り替えは、notebook.js に移した
 
   // 1. data-error-msg を持つ入力欄：エラーの文言を、data-error-id の要素（欄のすぐ下）に出す
   document.querySelectorAll("input[data-error-msg]").forEach((input) => {

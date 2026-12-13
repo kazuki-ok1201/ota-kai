@@ -1,0 +1,334 @@
+/* トップの場面の演出の見た目（担当：B 小出。top.html だけが読む）
+   デザインラボのプロトタイプ（2026-12-12、「強」で承認）の lib/scenes.css と gochimaru/app.css から、アプリで使うものを移した。
+   - 色・文字・ボタン・入力欄は style.css のものを使う（ここでは決めない）
+   - JavaScript が動かないときと「動きを減らす」設定のとき（html.mode-off）は、場面をふつうに縦に並べる
+   - html.mode-paging：ページング型（画面を固定して、1回の操作で1場面。scenes.js が付ける）
+   - 動く部品には data-layer を付け、style で --i（出る順番）と --d（ずれの倍率＝奥行き）を書く
+   - 動く部品の位置は transform で決めない（transform は動きに使うため）。top・margin などで置く
+   - アプリの style.css とぶつからないように、絵の部品の名前は v- で始める */
+
+:root {
+  --panel: #f3e6d3;
+  /* 動きの値は scenes.js（SCENE_CONFIG）が書き直す。ここは JavaScript が動かないときの値 */
+  --layer-dur: 1500ms;
+  --layer-ease: cubic-bezier(.28,.11,.32,1);
+  --layer-travel: 250px;
+  --layer-stagger: 150ms;
+  --mask-travel: 250px;
+  --text-travel: 40%;
+  --chara-enter-dur: 1200ms;
+  --chara-enter-ease: cubic-bezier(.28,.11,.32,1);
+  --chara-scale: 1;
+  --float-amp: 10px;
+  --float-period: 3600ms;
+}
+
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+
+/* ---- 場面（JavaScript なし・動きを減らす：縦に並べる）---- */
+.pager { position: relative; z-index: 10; }
+.scene { position: relative; border-bottom: 1px solid var(--border); }
+.scene:last-child { border-bottom: 0; }
+.scene__stage { position: relative; padding: 32px 0; }
+.scene__visual { position: relative; height: 220px; margin: 24px 0 0; border-radius: 16px; }
+.scene__pomu { width: 96px; height: 96px; margin: 0 0 8px; }
+.scene__pomu .pomu { width: 100%; height: 100%; }
+.deco { display: none; }
+.mode-paging .deco { display: block; }
+.mode-paging .scene { border-bottom: 0; }
+
+/* ---- ページング型 ---- */
+html.mode-paging, html.mode-paging body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+.mode-paging .pager { position: fixed; inset: 0; touch-action: pinch-zoom; }
+.mode-paging .scene {
+  position: absolute; inset: 0; min-height: 0; height: 100vh; height: 100dvh;
+  overflow: hidden; backface-visibility: hidden;
+}
+.mode-paging .scene__stage { height: 100%; min-height: 0; padding: 0; max-width: none; margin: 0; }
+/* ヘッダーのロゴは、ページング型では出さない（最初の場面に「ごちまる」の文字があり、ポムと重なるため） */
+.mode-paging .site-header { display: none; }
+/* ホットペッパーのクレジットは、全画面に出す決まり。ページング型では画面の下に固定して、どの場面でも見えるようにする（文言は変えない） */
+.mode-paging .site-footer {
+  position: fixed; z-index: 55; left: 0; right: 0; bottom: 0; padding: 6px 12px;
+  background: rgba(255, 247, 233, .92);
+}
+
+/* 中の部品：状態が変わると、CSS の transition で、場面そのものより長く・遅れて動く */
+.mode-paging [data-layer] {
+  transition: transform var(--layer-dur) var(--layer-ease);
+  transition-delay: calc(var(--i, 0) * var(--layer-stagger));
+}
+.mode-paging .scene[data-state="stanby"] [data-layer] { transform: translate3d(0, calc(var(--layer-travel) * var(--d, 1)), 0); }
+.mode-paging .scene[data-state="out"] [data-layer] { transform: translate3d(0, calc(var(--layer-travel) * var(--d, 1) * -1), 0); }
+.mode-paging .scene[data-state="in"] [data-layer] { transform: translate3d(0, 0, 0); }
+/* 出ていくときは、全部いっしょに動き始める。入るときだけ時間差を付ける */
+.mode-paging .scene[data-state="out"] [data-layer] { transition-delay: 0ms; }
+
+/* 枠の中身だけがずれる（マスク）：枠は場面と動き、中の絵は枠の中でさらに遅れて動く */
+.mask { position: relative; overflow: hidden; background: var(--panel); }
+.mask__inner { position: absolute; inset: 0; }
+.mode-paging .mask__inner {
+  transition: transform var(--layer-dur) var(--layer-ease);
+  transition-delay: calc(var(--i, 0) * var(--layer-stagger) + var(--layer-stagger));
+}
+.mode-paging .scene[data-state="stanby"] .mask__inner { transform: translate3d(0, var(--mask-travel), 0); }
+.mode-paging .scene[data-state="out"] .mask__inner { transform: translate3d(0, calc(var(--mask-travel) * -1), 0); transition-delay: 0ms; }
+.mode-paging .scene[data-state="in"] .mask__inner { transform: translate3d(0, 0, 0); }
+
+/* ---- 場面の中の置き方（PC：幅 1100px 以上）----
+   左からポム → 文字 → 絵の枠。文字は、ポムの右はしと絵の枠の左はしのあいだに収める（重ならないように）。
+   --chara-w はポムと後ろの形の箱の幅（下の .chara と同じ式） */
+.mode-paging .scene__info { position: absolute; z-index: 5; }
+.mode-paging .scene__visual { position: absolute; z-index: 4; }
+@media (min-width: 1100px) {
+  :root { --chara-w: calc(min(280px, 22vw) * var(--chara-scale)); }
+  .mode-paging .scene__info {
+    left: calc(6% + var(--chara-w) + 24px); top: 50%;
+    width: calc(56% - 6% - var(--chara-w) - 24px - 32px); max-width: 30em;
+    margin-top: -9em; /* transform を使わずに、だいたい真ん中へ */
+  }
+  .mode-paging .scene__visual {
+    right: 4%; top: 50%; width: 40%; height: 30vw; margin-top: -15vw;
+    border-radius: 16px;
+  }
+}
+.scene__label { margin: 0; font-size: 14px; font-weight: bold; letter-spacing: .12em; color: var(--muted); }
+.scene__title { margin: .4em 0 0; font-size: 22px; line-height: 1.6; }
+/* テロップのような見出し（濃い地に明るい文字。行ごとに帯になる） */
+.tele { display: block; margin: 0 0 .35em; }
+.tele > span {
+  display: inline; padding: .12em .45em; border-radius: 6px;
+  background: var(--text); color: var(--bg);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.scene__text { margin: 1em 0 0; font-size: 16px; max-width: 30em; }
+
+/* 飾りの点（場面の中。--d が大きいほど大きくずれる＝手前に見える） */
+.deco { position: absolute; z-index: 3; border-radius: 50%; pointer-events: none; }
+
+/* ---- 場面の中の置き方（スマホ・タブレット：幅 1100px 未満）。上にポム、右に絵の枠、下に文字。
+   下の 24px は、固定したクレジットの分 ---- */
+@media (max-width: 1099px) {
+  .mode-paging .scene__info {
+    left: 5%; right: 5%; width: auto; max-width: 36em; top: auto; bottom: calc(9vh + 24px); margin-top: 0;
+  }
+  .mode-paging .scene__visual {
+    right: 0; top: 24vh; width: 86%; max-width: 720px; height: 32vh; margin-top: 0; border-radius: 16px 0 0 16px;
+  }
+}
+@media (max-width: 767px) {
+  .scene__title { font-size: 20px; }
+  /* 右はしの場面の印（幅 32px）と重ならないように */
+  .mode-paging .scene__info { right: 36px; }
+  .mode-paging .hero-scene { padding: 0 36px; }
+}
+@media (max-width: 1099px) and (max-height: 700px) {
+  .mode-paging .scene__visual { top: 21vh; height: 26vh; }
+  .mode-paging .scene__info { bottom: calc(6vh + 24px); }
+  .scene__text { margin-top: .5em; line-height: 1.6; }
+}
+
+/* ---- 場面をまたいで残るキャラクター（ポムと、後ろの形）---- */
+.chara {
+  position: fixed; z-index: 30; left: 6%; top: 28vh;
+  width: calc(min(280px, 22vw) * var(--chara-scale)); aspect-ratio: 1;
+  transform: translate3d(0, 110vh, 0);
+  transition: transform var(--chara-enter-dur) var(--chara-enter-ease);
+  pointer-events: none;
+}
+.chara.is-in { transform: translate3d(0, 0, 0); }
+.chara.no-trans { transition: none; }
+.chara__bob { position: absolute; inset: 0; transition: opacity .6s ease; }
+.chara__blob { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transition: transform .8s cubic-bezier(.28,.11,.32,1); }
+.chara__pomu { position: absolute; inset: 6% 6% 2% 6%; transform-origin: 50% 90%; }
+.chara__pomu .pomu { width: 100%; height: 100%; }
+.chara.is-hidden .chara__bob { opacity: 0; }
+.chara.is-hidden .chara__blob { transform: scale(.6); }
+@media (max-width: 1099px) {
+  .chara { left: 3%; top: 7vh; width: calc(min(150px, 34vw) * var(--chara-scale)); }
+}
+@media (max-width: 1099px) and (max-height: 700px) {
+  .chara { top: 6vh; width: calc(min(120px, 28vw) * var(--chara-scale)); }
+}
+
+/* ---- 背景の点 ---- */
+.bg-layer { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.bg-dot { position: absolute; border-radius: 50%; will-change: transform; }
+@media (prefers-reduced-motion: no-preference) {
+  .bg-dot { animation: bg-float var(--float-period) ease-in-out infinite alternate; }
+}
+/* transform は場面ごとのずれに使うので、ふわふわは translate（別の性質）で付ける */
+@keyframes bg-float { from { translate: 0 calc(var(--float-amp) * -1); } to { translate: 0 var(--float-amp); } }
+
+/* ---- 場面の印（右の点。押すとその場面へ移る）---- */
+.scene-dots {
+  position: fixed; z-index: 50; right: 12px; top: 50%; margin-top: -120px;
+  display: flex; flex-direction: column;
+}
+.scene-dot { width: 40px; height: 40px; border: 0; background: transparent; cursor: pointer; position: relative; padding: 0; }
+.scene-dot::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px;
+  border-radius: 50%; background: var(--border); transition: transform .3s ease, background-color .3s ease;
+}
+.scene-dot[aria-current="step"]::after { background: var(--accent); transform: scale(1.5); }
+.scene-dot:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; border-radius: 50%; }
+@media (max-width: 767px) {
+  .scene-dots { right: 0; margin-top: -100px; }
+  .scene-dot { width: 32px; height: 34px; }
+}
+
+/* ---- 「スクロール」の案内（縦の線が上から伸びて消える、2.1秒のくり返し）---- */
+.scroller {
+  position: fixed; z-index: 50; left: 20px; bottom: 56px; pointer-events: none;
+  font-size: 12px; letter-spacing: .2em; color: var(--muted); writing-mode: vertical-rl;
+  transition: opacity .6s ease, transform .6s ease;
+}
+.scroller::after {
+  content: ""; display: block; width: 1px; height: 56px; margin: 8px auto 0; background: var(--text);
+  transform-origin: 0 0; transform: scaleY(0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scroller::after { animation: scroll-line 2.1s cubic-bezier(.28,.11,.32,1) .6s infinite; }
+}
+@keyframes scroll-line {
+  0% { transform: scaleY(0); transform-origin: 0 0; opacity: 1; }
+  50% { transform: scaleY(1); transform-origin: 0 0; }
+  51% { transform-origin: 0 100%; }
+  100% { transform: scaleY(0); transform-origin: 0 100%; }
+}
+.is-last .scroller { opacity: 0; transform: translateY(-20px); }
+/* スマホ・タブレットでは左下が本文と重なるので、最初の場面だけ出す */
+@media (max-width: 1099px) { html:not(.is-first) .scroller { opacity: 0; } }
+/* 組み立て中は動かさない（scenes.js） */
+.is-booting *, .is-booting *::before, .is-booting *::after { transition: none !important; }
+
+/* ---- オープニング ---- */
+.opening { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+.opening__plate, .opening__pomu { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px; }
+.opening__plate { border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 12px #F5EBDD, 0 8px 24px rgba(69,61,51,.08); opacity: 0; }
+.opening__pomu .pomu { width: 100%; height: 100%; }
+.opening__dot { position: absolute; left: 50%; top: 50%; border-radius: 50%; }
+.is-opening-play .chara, .is-opening-play .scene-dots, .is-opening-play .scroller, .is-opening-play .bg-layer { opacity: 0; }
+.bg-layer, .scene-dots { transition: opacity 1s ease; }
+
+/* 奥から手前へ出る見出し（オープニングの後）：遠近（perspective）の中で、Z と Y を同時に戻す */
+.persp { perspective: 900px; }
+[data-open] { display: block; }
+.mode-paging [data-open] {
+  opacity: 0; transform: translate3d(0, 50%, 260px);
+  transition: opacity 1.2s linear var(--od, 0s), transform .9s cubic-bezier(.28,.11,.32,1) var(--od, 0s);
+}
+.is-opened [data-open] { opacity: 1 !important; transform: translate3d(0, 0, 0) !important; }
+
+/* ==== 場面ごとの絵（すべて HTML・CSS・SVG。画像は使わない）==== */
+
+/* 0. はじめに */
+.hero-scene { text-align: center; padding: 0 20px; }
+.mode-paging .hero-scene { position: absolute; left: 0; right: 0; top: 50%; margin-top: -5.5em; }
+.hero-scene__brand { margin: 0; font-size: 14px; font-weight: bold; letter-spacing: .3em; color: var(--accent); }
+.hero-scene__title { margin: .3em 0 0; font-size: 22px; line-height: 1.6; font-weight: bold; }
+.hero-scene__sub { margin: .6em auto 0; max-width: 26em; color: var(--muted); }
+.hero-scene__more { margin-top: 1.6em; }
+@media (min-width: 768px) { .mode-paging .hero-scene__title { font-size: 36px; } }
+/* 「グループを作る」へ進むリンク。見た目はボタン（style.css の .btn と同じ色・高さ）。幅は文字に合わせる */
+.scene-cta {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px;
+  border-radius: 8px; background: var(--accent); color: #fff; font-weight: bold; text-decoration: none;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.scene-cta:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(169,81,47,.18); }
+.scene-cta:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.mode-off .hero-scene { padding: 24px 0 0; text-align: left; }
+
+/* 1. 注文票 */
+.v-ticket-bg { background: linear-gradient(160deg, #FBE9DC, #F6D9C2); display: grid; place-items: center; }
+.v-ticket {
+  width: min(78%, 320px); padding: 18px 20px 14px; background: #fff; border-radius: 6px;
+  box-shadow: 0 10px 24px rgba(69,61,51,.12); transform: rotate(-3deg);
+  background-image: repeating-linear-gradient(transparent 0 33px, #F1E6D6 33px 34px);
+}
+.v-ticket__head { margin: 0 0 6px; font-weight: bold; font-size: 16px; color: var(--accent); letter-spacing: .2em; }
+.v-ticket dl { margin: 0; }
+.v-ticket dl div { display: flex; gap: 12px; min-height: 34px; align-items: center; font-size: 14px; }
+.v-ticket dt { width: 5em; color: var(--muted); flex-shrink: 0; }
+.v-ticket dd { margin: 0; }
+@media (max-width: 767px) { .v-ticket { padding: 10px 14px 8px; } .v-ticket dl div { min-height: 28px; } }
+
+/* 2. お皿 */
+.v-plates-bg { background: linear-gradient(160deg, #EEF3ED, #DCE7DB); display: grid; place-items: center; }
+.v-plates { list-style: none; margin: 0; padding: 0; display: flex; gap: 4%; width: 88%; justify-content: center; }
+.v-dish { width: 30%; text-align: center; font-size: 14px; }
+.v-dish__plate {
+  display: block; width: 100%; aspect-ratio: 1; border-radius: 50%; background: #fff;
+  box-shadow: inset 0 0 0 9px #F5EBDD, 0 8px 18px rgba(69,61,51,.12);
+  background-image: radial-gradient(circle at 50% 50%, var(--food, #EDB18C) 0 34%, transparent 35%);
+}
+.v-dish:nth-child(1) .v-dish__plate { --food: #CF7959; }
+.v-dish:nth-child(2) .v-dish__plate { --food: #E7B3A0; }
+.v-dish:nth-child(3) .v-dish__plate { --food: #C9A27E; }
+.v-dish__name { display: block; margin-top: 8px; font-weight: bold; font-size: 16px; }
+.v-dish__rate { display: inline-block; margin-top: 2px; padding: 0 8px; border-radius: 999px; background: #fff; font-size: 12px; }
+/* お皿は、場面が見えたら1枚ずつ置かれる */
+.mode-paging .v-dish {
+  opacity: 0; transform: translateY(24px) scale(.9);
+  transition: opacity .5s ease, transform .7s cubic-bezier(.34,1.56,.64,1);
+  transition-delay: calc(.6s + var(--k) * .15s);
+}
+.scene[data-state="in"] .v-dish { opacity: 1; transform: none; }
+
+/* 3. 食卓 */
+.v-table-bg { background: linear-gradient(160deg, #F3EAD9, #E6EEE5); display: grid; place-items: center; }
+.v-table { position: relative; width: 64%; aspect-ratio: 1.8; }
+.v-table__top { position: absolute; inset: 0; border-radius: 50%; background: #C9A27E; box-shadow: inset 0 -10px 0 #B08A66, 0 10px 24px rgba(69,61,51,.15); }
+.v-seat {
+  position: absolute; left: calc(50% + var(--sx)); top: calc(50% + var(--sy)); width: 5em; margin: -.9em 0 0 -2.5em;
+  text-align: center; font-size: 12px; color: var(--text);
+}
+.v-tplate {
+  position: absolute; left: 50%; top: 50%; width: 16%; aspect-ratio: 1; margin: -8% 0 0 -8%; border-radius: 50%;
+  background: #fff; box-shadow: inset 0 0 0 5px #F5EBDD; transform: translate(calc(var(--x) * 2.2), calc(var(--y) * 2.2));
+}
+.v-tplate--center {
+  width: 26%; margin: -13% 0 0 -13%; display: grid; place-items: center; font-size: 14px; font-weight: bold;
+  transform: scale(.4); opacity: 0;
+}
+/* お皿は食卓の真ん中に寄って、1枚のお皿になる */
+.mode-paging .v-tplate { transition: transform .9s cubic-bezier(.65,0,.35,1), opacity .4s ease; transition-delay: calc(.7s + var(--k, 0) * .1s); }
+.scene[data-state="in"] .v-tplate:not(.v-tplate--center) { transform: translate(0, 0) scale(.6); opacity: 0; transition-delay: calc(.8s + var(--k) * .1s), calc(1.4s + var(--k) * .1s); }
+.scene[data-state="in"] .v-tplate--center { transform: scale(1); opacity: 1; transition: transform .6s cubic-bezier(.34,1.56,.64,1) 1.6s, opacity .3s ease 1.6s; }
+html:not(.mode-paging) .v-tplate:not(.v-tplate--center) { display: none; }
+html:not(.mode-paging) .v-tplate--center { transform: none; opacity: 1; }
+
+/* 4. 地図 */
+.v-map-bg { background: #FFFDF8; }
+.v-map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.v-map__lines path { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.mode-paging .v-map__lines path {
+  stroke-dashoffset: 1; transition: stroke-dashoffset 1.1s cubic-bezier(.65,0,.35,1); transition-delay: calc(.6s + var(--k) * .12s);
+}
+.scene[data-state="in"] .v-map__lines path { stroke-dashoffset: 0; }
+.v-station {
+  position: absolute; left: 50%; top: 50%; margin: 28px 0 0 -4em; width: 8em; text-align: center;
+  font-size: 36px; font-weight: bold; color: var(--brand); line-height: 1.2; letter-spacing: .05em;
+  padding: 4px 0 6px; border-radius: 12px; background: rgba(255,253,248,.9); /* 線と重なっても読めるように */
+}
+.v-station__caption { display: block; font-size: 12px; color: var(--muted); letter-spacing: 0; font-weight: normal; }
+.mode-paging .v-station { opacity: 0; transform: translateY(10px); transition: opacity .5s ease 1.5s, transform .6s cubic-bezier(.34,1.56,.64,1) 1.5s; }
+.scene[data-state="in"] .v-station { opacity: 1; transform: none; }
+@media (max-width: 767px) { .v-station { font-size: 28px; margin-top: 22px; } }
+
+/* 5. グループを作る（今までのトップのフォーム。入力欄とボタンは style.css のまま）*/
+.scene--form h1 { margin: .3em 0 .5em; }
+@media (min-width: 1100px) {
+  .mode-paging .scene--form .scene__info { left: max(34%, calc(6% + var(--chara-w) + 48px)); width: min(440px, 42%); margin-top: -11em; }
+}
+@media (max-width: 1099px) {
+  .mode-paging .scene--form .scene__info { left: 6%; right: 6%; width: auto; max-width: 440px; margin-top: 0; }
+}
+@media (max-width: 767px) {
+  .mode-paging .scene--form .scene__info { left: 5%; right: 36px; }
+  .mode-paging .scene--form .lead { font-size: 14px; }
+}
