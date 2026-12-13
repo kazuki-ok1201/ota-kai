@@ -22,6 +22,8 @@
     {#- ポムのせりふ（「！」は使わない）。見出しはページに1つなので、ここは p にした #}
     <p class="ck-line" id="ck-line" data-line role="status" tabindex="-1">食材をそろえてるよ。</p>
     <p class="ck-text" data-text>みんなが集まりやすい駅と、<br>好みに合うお店を探しています。</p>
+    {#- 進み具合（12/13 夜）。結果ができるまでの本当の割合は分からないので、だいたいの時間（数秒）で9割まで進め、できたら満タンにする（cooking.js） #}
+    <div class="ck-bar" data-bar role="progressbar" aria-label="献立づくりの進み具合" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
   </div>
 </dialog>
 {%- endmacro -%}

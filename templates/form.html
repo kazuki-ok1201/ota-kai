@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_pomu.html" as pomu %}
 {% import "_steps.html" as progress %}
-{% block title %}回答フォーム｜ごちまる{% endblock %}
+{% block title %}回答フォーム｜Middish{% endblock %}
 {% block header_class %} nb-header{% endblock %}
 {% block main_class %} nb-main{% endblock %}
 {% block head %}
@@ -23,6 +23,8 @@
   {#- 続きから答える（Issue #37）：注文票の下の別の form。resume.js が、エラーのときにその欄へ移す #}
   <link rel="stylesheet" href="{{ url_for('static', filename='resume.css') }}">
   <script src="{{ url_for('static', filename='resume.js') }}" defer></script>
+  {# 最寄り駅の候補（ひらがな・漢字の途中から。12/13） #}
+  <script src="{{ url_for('static', filename='station.js') }}" defer></script>
 {% endblock %}
 {% block content %}
 {#- 続きから答える（Issue #37）。app.py から新しく渡す値はない。ここで決める
@@ -33,7 +35,7 @@
 {%- set dup = error and "続きから答える" in error -%}
 {%- set form_url = request.path[:-7] if from_resume else request.path.rstrip("/") -%}
 {# 対象の駅の範囲を広げたら（関東圏など）、この文言だけを直す #}
-{% set station_msg = "東京都内の駅名を入力してください" %}
+{% set station_msg = "東京メトロ・都営地下鉄の駅から選んでください" %}
 
 {{ progress.steps(1) }}
 <h1 class="visually-hidden">{{ group_name }}</h1>
@@ -48,13 +50,11 @@
 <div class="nb-chat nb-form{% if error %} is-open{% endif %}" data-order-steps data-story data-story-hold>
   <section class="nb-scene" aria-label="ポム">
     <div class="order-stage nb-plate vt-pomu" aria-hidden="true">{{ pomu.pomu("asking" if error else "greeting") }}</div>
-    <span class="float-dish nb-dish" style="--fs:46px; left:-1%; top:-2%; --fr:-8deg; --fd:-1s" aria-hidden="true"><img src="{{ url_for('static', filename='img/scenes/dish-G007.png') }}" alt=""></span>
-    <span class="float-dish nb-dish" style="--fs:50px; left:30%; bottom:2%; --fr:6deg; --fd:-2.4s; --fp:5s" aria-hidden="true"><img src="{{ url_for('static', filename='img/scenes/dish-G013.png') }}" alt=""></span>
     <div class="nb-milk" tabindex="0" role="button" aria-label="ポムのせりふを、すぐに全部出す">
       <b class="nb-tag" aria-hidden="true">ポム</b>
       {#- ポムのせりふ（「！」は使わない）。入力エラーで戻ってきたときは、あいさつを飛ばして注文票の言葉 #}
       <p class="nb-lines"><span class="visually-hidden">ポム：</span>
-        {%- if error %}<span class="tele"><span>名前・最寄り駅・予算を書いてね。</span></span>{% else %}<span class="tele"><span>いらっしゃい。</span></span><span class="tele"><span>ぼくはこのお店の料理人。</span></span><span class="tele"><span>みんなの好みを聞いて、</span></span><span class="tele"><span>ぴったりのお店を考えるよ。</span></span><span class="tele"><span>まずは注文票を書いてね。</span></span>{% endif -%}
+        {%- if error %}<span class="tele"><span>名前・最寄り駅・予算を書いてね。</span></span>{% else %}<span class="tele"><span>いらっしゃい。ぼくはポム。</span></span><span class="tele"><span>名前・最寄り駅・予算を書いてね。</span></span>{% endif -%}
       </p>
     </div>
   </section>
@@ -69,6 +69,7 @@
     <div class="nb-stack">
       {#- 送り先：ふだんは今の URL（?admin= もそのまま）。/resume から戻ってきた画面だけ、回答フォームの URL #}
       <form method="post"{% if from_resume %} action="{{ form_url }}"{% endif %} class="ticket nb-order nb-slip" id="order-form">
+        <p class="md-ribbon" aria-hidden="true">注文票</p>
         <div class="nb-print"><h2 class="order-title">注文票</h2></div>
         <p class="nb-to">{{ group_name }}<span> 様</span></p>
         {% if error and not from_resume %}
@@ -79,7 +80,7 @@
       <label for="name" class="label">名前</label>
       {# pattern：空白だけの名前は受け付けない。長さの上限は20文字 #}
       <input type="text" id="name" name="name" class="input"
-             placeholder="例：太田" required{% if error and not from_resume and not dup %} autofocus{% endif %}
+             required{% if error and not from_resume and not dup %} autofocus{% endif %}
              maxlength="20" pattern=".*\S.*"
              data-error-msg="名前を入力してください" data-error-id="name-error">
       <span class="ticket-check" aria-hidden="true">✓</span>
@@ -88,23 +89,26 @@
 
       <div class="ticket-row">
       <label for="station" class="label">最寄り駅</label>
-      {# 打つと駅一覧（Dの駅データ）から候補が出る。一覧にない駅名では送れない #}
+      {# 打つと駅一覧（Dの駅データ）から候補が出る。一覧にない駅名では送れない。
+         12/13：ひらがなでも候補が出るように、読み（data/station_readings.csv）を data-kana に持たせ、
+         station.js が入力欄の下に候補を出す（JavaScript がないときは、ブラウザの datalist の候補） #}
       <input type="text" id="station" name="station" class="input" list="station-list"
-             placeholder="例：新宿" required autocomplete="off"
-             data-error-msg="{{ station_msg }}" data-error-id="station-error">
+             required autocomplete="off"
+             data-error-msg="{{ station_msg }}" data-error-id="station-error" aria-describedby="station-hint">
       <datalist id="station-list">
         {% for s in stations %}
-        <option value="{{ s }}">
+        <option value="{{ s }}" data-kana="{{ station_kana.get(s, '') }}">
         {% endfor %}
       </datalist>
       <span class="ticket-check" aria-hidden="true">✓</span>
+      <p id="station-hint" class="field-hint">東京メトロ・都営地下鉄の駅から選んでね</p>
       <p id="station-error" class="error" hidden></p>
       </div>
 
       {# 予算：ホットペッパーの予算は「1人あたりの夕食の予算」で、区切りの境目（2000・3000・4000・5000円など）の金額が
          budgets で渡される。表示は「～3,000円」の形（Issue #14） #}
       <div class="ticket-row">
-      <p class="label">予算（1人あたりの夕食の上限）</p>
+      <p class="label">予算（1人あたり）</p>
       <div class="choice-row">
         {% for b in budgets %}
         <label class="choice">
@@ -117,7 +121,6 @@
 
         <button type="submit" class="btn btn-primary nb-next">次へ</button>
         {# 受付の判子：「次へ」で入力が正しいときだけ押される（notebook.js）。押すまでは置かない #}
-        <img class="ticket-stamp" src="{{ url_for('static', filename='img/scenes/stamp-uketsuke.png') }}" alt="" aria-hidden="true">
       </form>
     </div>
 

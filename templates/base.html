@@ -1,11 +1,13 @@
 <!DOCTYPE html>
-{# data-vt：ページの切り替えの強さ。行き先の画面で決まる（チャットは calm：その場で中身だけ入れ替える。vt.css） #}
-<html lang="ja" data-vt="{% block vt %}strong{% endblock %}">
+{# data-vt：ページの切り替え方。全画面 calm（下へ滑らせず、その場で中身だけ入れ替える。vt.css） #}
+<html lang="ja" data-vt="{% block vt %}calm{% endblock %}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}ごちまる{% endblock %}</title>
-  <link rel="icon" href="{{ url_for('static', filename='img/logos/logo-gochimaru-badge.png') }}" type="image/png">
+  <title>{% block title %}Middish{% endblock %}</title>
+  {# タブ・ブックマークのアイコン：ポムの顔 #}
+  <link rel="icon" href="{{ url_for('static', filename='img/pomu/favicon-32.png') }}" type="image/png">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/pomu/favicon-180.png') }}">
   {# JavaScript が動くときだけ「ふわっと出る」動きのために要素を隠す。
      motion.js が3秒たっても動かなければ、全部を表示する（読み込みに失敗しても画面が空にならないように） #}
   <script>
@@ -15,7 +17,7 @@
     }, 3000);
   </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  {# ページの切り替え（今の画面が上へ出て、次の画面が下から入る。強さ「強」）と、見出しの丸ゴシック・伝票の見た目。
+  {# ページの切り替え（その場で入れ替える）と、見出しの丸ゴシック・伝票の見た目。
      vt.js は defer なしで読む（切り替えの始まり pagereveal を取りこぼさないため）。
      #vt-ready まで読み込んでから描く（切り替えの途中で中身が欠けないように） #}
   <link rel="stylesheet" href="{{ url_for('static', filename='vt.css') }}">
@@ -26,12 +28,22 @@
   <script src="{{ url_for('static', filename='motion.js') }}" defer></script>
   {# 画面ごとに追加で読むCSS・JavaScript（今はトップの場面の演出だけが使う） #}
   {% block head %}{% endblock %}
+  {# 12/13 の画面の調整（陰影をなくす・1画面に収める・背景の飾りなど）。ほかの CSS のあとに読む #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='adjust.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='middish.css') }}">
 </head>
 <body>
+  {#- 背景の飾り（キラキラと丸。12/13）。見た目は adjust.css の 5 #}
+  <div class="bg-deco" aria-hidden="true">
+    {%- for x, y, s in [(2,10,18),(28,9,14),(25,27,12),(94,30,16),(5,52,13),(92,58,18),(46,94,14),(70,88,12)] %}
+    <i class="sp" style="--x:{{ x }}%;--y:{{ y }}%;--s:{{ s }}px"></i>
+    {%- endfor %}
+    {%- for x, y, s, c in [(88,15,70,'#F6D9C2'),(-8,36,64,'#DCE7DB'),(90,70,56,'#F5D7A1'),(-6,80,72,'#FBE1DC'),(56,96,40,'#DCE7DB')] %}
+    <b class="dot" style="--x:{{ x }}%;--y:{{ y }}%;--s:{{ s }}px;--c:{{ c }}"></b>
+    {%- endfor %}
+  </div>
   {# header_class：トップと回答フォームは「 is-large」でロゴを大きく出す（最初に見る画面なので） #}
   <header class="site-header{% block header_class %}{% endblock %}">
-    {# ロゴ：「ごちまる」（スプーンとフォークのリース）。アプリ名は仮置き。素材の出どころは docs/進捗/素材管理.md #}
-    <img class="logo" src="{{ url_for('static', filename='img/logos/logo-gochimaru-badge.png') }}" alt="ごちまる" width="256" height="249">
     {# ヘッダーに足すもの（今はチャットの「注文メモ帳」だけ） #}
     {% block header_extra %}{% endblock %}
   </header>

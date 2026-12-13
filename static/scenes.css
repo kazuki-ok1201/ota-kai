@@ -48,7 +48,7 @@ html.mode-paging, html.mode-paging body { height: 100%; overflow: hidden; oversc
   overflow: hidden; backface-visibility: hidden;
 }
 .mode-paging .scene__stage { height: 100%; min-height: 0; padding: 0; max-width: none; margin: 0; }
-/* ヘッダーのロゴは、ページング型では出さない（最初の場面に「ごちまる」の文字があり、ポムと重なるため） */
+/* ヘッダーのロゴは、ページング型では出さない（最初の場面に「Middish」の文字があり、ポムと重なるため） */
 .mode-paging .site-header { display: none; }
 /* ホットペッパーのクレジットは、全画面に出す決まり。ページング型では画面の下に固定して、どの場面でも見えるようにする（文言は変えない） */
 .mode-paging .site-footer {
@@ -241,6 +241,11 @@ html.mode-paging, html.mode-paging body { height: 100%; overflow: hidden; oversc
 }
 .scene-cta:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(169,81,47,.18); }
 .scene-cta:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+/* 12/13：説明を見たい人だけのリンクと、説明をとばすリンク（ボタンより目立たせない） */
+.hero-scene__how { margin-top: .9em; }
+.scene-how, .scene-skip a { color: var(--accent); font-weight: bold; text-decoration: underline; text-underline-offset: 3px; }
+.scene-skip { margin-top: 1.2em; font-size: .9rem; }
+.mode-off .scene-skip { display: none; }
 .mode-off .hero-scene { padding: 24px 0 0; text-align: left; }
 
 /* 1. 注文票 */

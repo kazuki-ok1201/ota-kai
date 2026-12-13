@@ -2,16 +2,17 @@
 {% import "_dishes.html" as dishes %}
 {% import "_usagi.html" as chara %}
 {% import "_steps.html" as progress %}
-{% block title %}確認｜ごちまる{% endblock %}
+{% import "_pomu.html" as pomu %}
+{% block title %}確認｜Middish{% endblock %}
 {% block content %}
 {# 確認画面（案3：キャラクターの表情で5段階を表す）。送る値は rating_<ジャンルコード> に 2〜-2。
    表情はキャラクター「ポム」（_usagi.html、素材は static/img/pomu/）。絵を差し替えるときは素材管理.md の手順で。
    予備案（案1：お皿を手前・奥に動かす）は confirm_plate.html #}
 {{ chara.usagi_symbols() }}
 {{ progress.steps(3) }}
+<div class="cf-chef">{{ pomu.pomu("listening") }}<p class="cf-say"><span class="visually-hidden">ポム：</span>チャットの答えから、好みをまとめたよ。違っていたら、ポムの顔をタップして直してね。</p></div>
 <h1>好みの確認</h1>
 <p class="lead">チャットの回答から、ジャンルごとの好みをまとめました。違っていたら、ポムの顔をタップして直してください。</p>
-<p class="legend"><span class="badge">推定</span> は、答えていないジャンルをアプリが推定した評価です。</p>
 
 {# ジャンルを3つに分けて並べる（全部を答えてもらう画面に見えないように）
    1. チャットで答えたもの（推定でなく、普通でもない）
@@ -40,6 +41,7 @@
   </details>
   {% endif %}
 
+  <p class="legend"><span class="badge">推定</span> は、答えていないジャンルをアプリが推定した評価です。</p>
   {# 送信ボタンは画面の下に固定し、長い一覧の途中でも押せるようにする #}
   <div class="submit-bar">
     <button type="submit" class="btn btn-primary">この内容で送信</button>

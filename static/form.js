@@ -70,7 +70,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (text) {
         const submitter = e.submitter || form._lastButton;
         const pressedChoice = submitter && submitter.name === "button";
-        if (!pressedChoice && text.value.trim() === "") {
+        // お品書きの札（チェックボックス）を選んで「決定」を押したときも送る（12/13 A：今まで止まっていた）
+        const pickedTag = form.querySelector('input[type="checkbox"][name="button"]:checked');
+        if (!pressedChoice && !pickedTag && text.value.trim() === "") {
           e.preventDefault();
           const hint = document.getElementById(text.dataset.errorId);
           if (hint) hint.hidden = false;

@@ -1,4 +1,4 @@
-/* ごちまる 共通スタイル（スマホ縦画面が基本） */
+/* Middish 共通スタイル（スマホ縦画面が基本） */
 
 /* 配色：デザイン案（docs/進捗/デザイン案.md）の「クリーム × テラコッタ × ダークブラウン」。
    文字とボタンに使う色は、背景との明るさの差（コントラスト）が 4.5:1 以上になるように濃くしている
@@ -42,7 +42,7 @@ body {
   view-transition-name: site-header; /* ページ移動の演出で、ヘッダーだけは動かさない */
 }
 
-/* ロゴ：「ごちまる」の四角いロゴ（logo-gochimaru-badge.png）。ふだんは 48px、トップと回答フォームは 80px で真ん中に出す */
+/* ロゴ：「Middish」の四角いロゴ（logo-gochimaru-badge.png）。ふだんは 48px、トップと回答フォームは 80px で真ん中に出す */
 .logo { display: block; height: 48px; width: auto; }
 .site-header.is-large { justify-content: center; padding: 12px 16px; }
 .site-header.is-large .logo { height: 80px; }

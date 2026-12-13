@@ -1,0 +1,88 @@
+/* 12/13 の画面の調整（A 大森が B の画面を調整。全画面で、ほかの CSS のあとに読む）
+   それぞれの CSS を書き直す代わりに、ここで上書きしている。元に戻すときは、このファイルの該当の行を消す。
+   1. 陰影をなくす（影・グラデーション・紙の質感・罫線）
+   2. ポムをまっすぐ立たせる
+   3. スマホの1画面（390×700 を目安）に収める
+   4. 回答した人・幹事の画面の部品（リンクのコピー・自分の回答を直す）
+   5. 背景の飾り（キラキラと丸。動かさない）                                                  */
+
+/* ---- 1. 陰影をなくす ---- */
+*, *::before, *::after { box-shadow: none !important; text-shadow: none !important; }
+#gt-intro { background: #fff6e4 !important; }
+#gt-wood { background: #ecc996 !important; }
+#gt-bell svg { filter: none !important; }
+.nb-scene, .tb-scene { background: none !important; }
+.surface { background: #efc58f !important; }
+.surface::after { display: none !important; }
+.seat.ok i { background: #fffcf1 !important; }
+.pomu svg > ellipse:first-child { display: none; } /* ポムの足元の影 */
+/* 伝票：罫線・ミシン目・めくれ・下に重なった伝票をやめ、白い角丸のカードにする */
+.ticket, .nb-order, .nb-slip {
+  background: #fff !important; border: 1px solid #ead9c2 !important; border-radius: 14px !important; clip-path: none !important;
+}
+.ticket::before, .ticket::after, .nb-stack::before, .nb-stack::after { display: none !important; }
+
+/* ---- 2. ポムをまっすぐ（asking・thinking の傾きをやめる。聞き返しの首かしげは残す） ---- */
+.pomu[data-state="asking"] .pomu-root, .pomu[data-state="thinking"] .pomu-root { transform: none; }
+
+/* ---- 3. 1画面に収める ---- */
+.site-header:not(:has(*)) { display: none; } /* ロゴを外して空になったヘッダー */
+.site-footer { padding: 2px 12px 4px; font-size: 10px; }
+#gt-intro { height: calc(100svh - 30px); }
+/* 進み具合（注文票・注文・確認・完了）を小さく */
+.steps { margin: 0 !important; padding: 4px 0 0 !important; }
+.step { font-size: 10px !important; line-height: 1.2 !important; gap: 1px !important; }
+.step-num { width: 18px !important; height: 18px !important; font-size: 10px !important; line-height: 14px !important; border-width: 2px !important; }
+.step::before { top: 9px !important; }
+/* 注文票・チャット：ポムの場面を小さく */
+.nb-scene { grid-template-columns: 24% minmax(0, 1fr) !important; padding: 2px 0 0 !important; margin-bottom: -10px; }
+.nb-milk { padding-top: 14px !important; padding-bottom: 10px !important; }
+.nb-lines { font-size: 15px !important; line-height: 22px !important; }
+.nb-stack { margin: 2px 0 8px !important; }
+/* 伝票の見出し：「注文票」「本日のご注文」（と番号）は出さない。「ご注文をどうぞ」は見出しの見た目で残す */
+.nb-order > .nb-print, .nb-slip > .nb-print, .nb-form .nb-to { display: none !important; }
+.nb-order.ticket { padding-top: 12px !important; }
+.nb-order > .nb-note { height: auto; margin: 0 0 2px; font-family: var(--font-round); font-size: 19px; font-weight: normal; letter-spacing: .09em; color: var(--accent); }
+.nb-order > .nb-note::before { display: none; }
+.nb-order > .nb-note span { transform: none; text-decoration: none; }
+/* 注文票の欄を詰める */
+.nb-slip .ticket-row { padding-top: 14px; }
+.ticket .choice span { height: 40px; }
+.ticket .choice-row { gap: 8px 10px; }
+.nb-slip .nb-next, .nb-form .nb-next { margin-top: 12px !important; }
+/* 「続きから答える」は、呼ばれたとき（ベルの画面のリンク・入力エラー）だけ出す */
+.js .nb-resume:not(.is-called):not([data-resume-focus]) { display: none; }
+/* 回答した人・幹事の画面 */
+.tb-page { padding: 10px 16px 8px; }
+.tb-head { margin-bottom: 4px; }
+.tb-head h1 { font-size: 20px; }
+.tb-scene { grid-template-columns: 82px minmax(0, 1fr) !important; gap: 10px; padding: 0 0 2px; }
+.tb-milk { min-height: 0; margin: 6px 0; padding: 12px 8px 8px; border-radius: 18px; }
+.tb-milk b { top: -9px; font-size: 12px; line-height: 20px; padding: 0 10px; }
+.tb-milk p { font-size: 15px; line-height: 21px; }
+.tb-milk p br { display: none; }
+.tb-place h2 { font-size: 16px; }
+.round { width: 232px; height: 232px; }
+.board.seats5, .board.seats6 { width: 262px; }
+.seat { font-size: 13px; line-height: 17px; }
+.seat i { transform: scale(.82); }
+.tb-info { margin: 4px 0 !important; font-size: 14px !important; }
+.tb-close { margin: 6px 0 0 !important; }
+.tb-note { font-size: 13px !important; color: var(--muted) !important; font-weight: normal !important; text-align: center; }
+
+/* ---- 4. 回答用リンクをコピー・自分の回答を直す ---- */
+.tb-copy { margin: 8px 0 0; }
+.tb-copy .tb-url { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.tb-copy .tb-url.is-shown { position: static; width: 100%; height: auto; opacity: 1; pointer-events: auto; margin-bottom: 6px; }
+.tb-feedback { margin: 2px 0 0; font-size: 13px; text-align: center; }
+.tb-feedback:empty { display: none; }
+.tb-link { display: block; text-align: center; margin: 8px 0 0; font-size: 14px; font-weight: bold; color: var(--accent); }
+
+/* ---- 5. 背景の飾り（base.html の .bg-deco。キラキラと丸。動かさない） ---- */
+.bg-deco { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+main, .site-footer, #gt-intro { position: relative; z-index: 1; }
+.bg-deco > * { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); }
+.bg-deco .sp { background: #F2C35E; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+.bg-deco .sp:nth-child(3n) { background: #F2A7A0; }
+.bg-deco .dot { border-radius: 50%; background: var(--c); }
+.mode-paging .bg-deco { display: none; } /* トップは場面ごとの飾りがあるので出さない */

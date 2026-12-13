@@ -1,0 +1,54 @@
+/* トップ（レストラン Middish）。1：お店の入り口 ⇄ 3：予約票 を、その場で入れ替える（static/top.js）
+   担当：A 大森（B の画面を調整。12/13）。予約票の机とベルは、ベルの画面（greeting.js）と同じ大きさ・同じ色 */
+.tp section { display: flex; flex-direction: column; min-height: calc(100svh - 26px); }
+.tp.is-js[data-step="door"] .tp-seat, .tp.is-js[data-step="seat"] .tp-door { display: none; }
+main:has(.tp) { padding: 0 !important; max-width: 480px; }
+
+/* 1：お店の入り口 */
+.tp-hero { text-align: center; padding: 26px 16px 0; }
+.tp-sub { margin: 0; font-size: 13px; letter-spacing: .5em; color: var(--text); font-weight: bold; }
+.tp-logo { margin: 2px 0 0; font-family: Georgia, "Times New Roman", serif; font-size: 48px; font-weight: bold; color: var(--accent); line-height: 1.05; }
+.tp-catch { margin: 8px 0 0; font-size: 16px; color: var(--text); }
+.tp-store { position: relative; display: block; width: 100%; aspect-ratio: 1; margin-top: auto; }
+.tp-shop { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.tp-shop--front { pointer-events: none; }
+/* ポムは大きな窓の中からのぞく。窓の内側は viewBox で x 40〜236 / y 144〜246（viewBox 0 -60 360 360 → 上から +60） */
+.tp-win { position: absolute; left: 11.1%; width: 54.4%; top: 56.7%; height: 28.3%; overflow: hidden; border-radius: 6px; }
+.tp-win-pomu { position: absolute; left: 14%; width: 72%; top: 4%; transform: rotate(-4deg); }
+.tp-win-pomu svg { width: 100%; height: auto; display: block; }
+.tp-door .pomu .pomu-arm-left, .tp-door .pomu .pomu-arm-right { display: none; }
+.tp-star { position: absolute; color: #F2C35E; font-size: 18px; }
+.tp-star.s1 { left: 6%; top: 4%; }
+.tp-star.s2 { right: 7%; top: 10%; font-size: 14px; color: #F2A7A0; }
+.tp-star.s3 { left: 44%; top: 0; font-size: 12px; }
+.tp-counter { padding: 10px 22px 12px; text-align: center; }
+.tp-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 52px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-size: 17px; font-weight: bold; text-decoration: none; cursor: pointer; }
+.tp-btn span { font-size: 20px; line-height: 1; }
+.tp-how { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--accent); font-size: 15px; font-weight: bold; text-decoration: underline; text-underline-offset: 3px; }
+.tp-how span { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 2px solid currentColor; border-radius: 50%; font-size: 11px; text-decoration: none; }
+
+/* 2：使い方（ポップアップ） */
+.tp-modal { width: min(92vw, 380px); border: 0; border-radius: 18px; padding: 18px; background: #FFFDF7; color: var(--text); }
+.tp-modal::backdrop { background: rgba(43, 39, 36, .45); }
+.tp-modal h2 { margin: 0 0 6px; text-align: center; font-size: 18px; color: var(--accent); padding-bottom: 10px; border-bottom: 1px solid #EADFCE; }
+.tp-close { position: absolute; right: 10px; top: 8px; width: 36px; height: 36px; border: 0; background: none; font-size: 22px; color: var(--text); cursor: pointer; }
+.tp-steps { list-style: none; margin: 8px 0 16px; padding: 0; }
+.tp-steps li { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px dashed #EADFCE; }
+.tp-steps li > b { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 15px; }
+.tp-steps h3 { margin: 2px 0 4px; font-size: 15px; }
+.tp-steps p { margin: 0; font-size: 13px; line-height: 1.6; }
+
+/* 3：予約票。ベルの画面と同じ机（上から 54%）・同じベル（幅 156px） */
+.tp .tp-seat { position: relative; display: block; height: calc(100svh - 30px); min-height: 560px; }
+.tp-back { display: inline-block; margin: 14px 0 0 16px; color: var(--accent); font-weight: bold; font-size: 15px; text-decoration: none; }
+.tp-title { margin: 18px 16px 0; text-align: center; font-size: 18px; font-weight: bold; color: var(--accent); }
+.tp-bell { position: absolute; top: calc(54% - 55px); left: 50%; width: 156px; transform: translateX(-50%); z-index: 3; }
+.tp-bell svg { width: 100%; height: auto; display: block; }
+.tp-chime { position: absolute; right: -8%; top: 0; color: #E9B44C; font-size: 20px; opacity: 0; }
+.tp-bell.is-ringing .tp-chime { opacity: 1; transition: opacity .2s; }
+.tp-counter--seat { position: absolute; inset: 54% 0 0; padding: 74px 16px 0; background: #ecc996; border-top: 7px solid #be8651; }
+.tp-ticket { position: relative; background: #fff; border: 1px solid #ead9c2; border-radius: 14px; padding: 30px 16px 16px; text-align: left; }
+.tp-ribbon { position: absolute; left: 50%; top: -18px; transform: translateX(-50%); margin: 0; padding: 6px 26px; background: var(--accent); color: #fff; font-size: 17px; font-weight: bold; letter-spacing: .12em; border-radius: 4px; white-space: nowrap; }
+.tp-ticket .label { display: block; margin: 4px 0 6px; font-weight: bold; font-size: 14px; }
+.tp-ticket .input { width: 100%; }
+.tp-ticket .tp-btn { margin-top: 14px; }
