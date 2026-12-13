@@ -20,8 +20,18 @@
   {%- if not error %}
   <script src="{{ url_for('static', filename='greeting.js') }}" defer></script>
   {%- endif %}
+  {#- 続きから答える（Issue #37）：注文票の下の別の form。resume.js が、エラーのときにその欄へ移す #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='resume.css') }}">
+  <script src="{{ url_for('static', filename='resume.js') }}" defer></script>
 {% endblock %}
 {% block content %}
+{#- 続きから答える（Issue #37）。app.py から新しく渡す値はない。ここで決める
+    from_resume：/g/<id>/resume から戻ってきた（名前が見つからなかった）。エラーは続きから答えるのそばに出す
+    dup：同じ名前で注文票を出した（app.py のエラーの文が「続きから答える」を案内している）
+    form_url：回答フォームの URL（/resume から戻ってきた画面でも、注文票は回答フォームへ送る） -#}
+{%- set from_resume = request.path.endswith("/resume") -%}
+{%- set dup = error and "続きから答える" in error -%}
+{%- set form_url = request.path[:-7] if from_resume else request.path.rstrip("/") -%}
 {# 対象の駅の範囲を広げたら（関東圏など）、この文言だけを直す #}
 {% set station_msg = "東京都内の駅名を入力してください" %}
 
@@ -57,10 +67,11 @@
 
   <div class="nb-answer">
     <div class="nb-stack">
-      <form method="post" class="ticket nb-order nb-slip" id="order-form">
+      {#- 送り先：ふだんは今の URL（?admin= もそのまま）。/resume から戻ってきた画面だけ、回答フォームの URL #}
+      <form method="post"{% if from_resume %} action="{{ form_url }}"{% endif %} class="ticket nb-order nb-slip" id="order-form">
         <div class="nb-print"><h2 class="order-title">注文票</h2></div>
         <p class="nb-to">{{ group_name }}<span> 様</span></p>
-        {% if error %}
+        {% if error and not from_resume %}
         <p class="error">{{ error }}</p>
         {% endif %}
 
@@ -68,7 +79,7 @@
       <label for="name" class="label">名前</label>
       {# pattern：空白だけの名前は受け付けない。長さの上限は20文字 #}
       <input type="text" id="name" name="name" class="input"
-             placeholder="例：太田" required{% if error %} autofocus{% endif %}
+             placeholder="例：太田" required{% if error and not from_resume and not dup %} autofocus{% endif %}
              maxlength="20" pattern=".*\S.*"
              data-error-msg="名前を入力してください" data-error-id="name-error">
       <span class="ticket-check" aria-hidden="true">✓</span>
@@ -109,6 +120,26 @@
         <img class="ticket-stamp" src="{{ url_for('static', filename='img/scenes/stamp-uketsuke.png') }}" alt="" aria-hidden="true">
       </form>
     </div>
+
+    {#- 続きから答える（Issue #37）。注文票とは別の form（最寄り駅・予算の required に止められないように）。送り先は app.py の resume()
+        同じ名前のエラー（dup）と、/resume から戻ったとき（from_resume）は、名前を入れておき、この欄へ移る（resume.js） #}
+    <section class="nb-resume" id="resume" aria-labelledby="resume-title"{% if from_resume %} data-resume-focus="input"{% elif dup %} data-resume-focus="button"{% endif %}>
+      <form action="{{ form_url }}/resume" method="post" class="nb-resume__card">
+        <h2 id="resume-title" class="nb-resume__title">すでに回答を始めた人</h2>
+        <p class="nb-resume__lead">名前だけ入れると、続きから答えられます。</p>
+        {%- if from_resume %}
+        <p class="error nb-resume__error" role="alert">{{ error }}</p>
+        {%- endif %}
+        <label for="resume-name" class="label">名前</label>
+        <div class="nb-resume__row">
+          <input type="text" id="resume-name" name="name" class="input" required maxlength="20" pattern=".*\S.*" autocomplete="off"
+                 value="{{ request.form.get('name', '') if (dup or from_resume) else '' }}"
+                 data-error-msg="名前を入力してください" data-error-id="resume-name-error">
+          <button type="submit" class="btn nb-resume__btn">続きから答える</button>
+        </div>
+        <p id="resume-name-error" class="error" hidden></p>
+      </form>
+    </section>
   </div>
 </div>
 {% endblock %}
