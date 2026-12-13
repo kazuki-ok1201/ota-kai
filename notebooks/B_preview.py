@@ -94,6 +94,17 @@ DUMMY = {
         ],
     },
     "done_organizer": {"is_organizer": True, "admin_url": "/admin/dummy-token"},
+    # 待機画面：A への提案の値（name）を渡したとき。全員の回答がそろったとき
+    "done_named": {
+        "is_organizer": False,
+        "admin_url": "",
+        "name": "小出",
+        "members": [
+            {"name": "大森", "done": True},
+            {"name": "小出", "done": True},
+            {"name": "太田", "done": True},
+        ],
+    },
     "admin": {
         "group_name": "ゼミの打ち上げ",
         "answer_url": "https://example.ngrok.app/g/a8Kx2pQz",
@@ -109,6 +120,14 @@ DUMMY = {
         "answer_url": "https://example.ngrok.app/g/a8Kx2pQz",
         "members": [],
         "can_close": False,
+    },
+    # 幹事のページ：13人（6席までの卓が3つ）。名前は20字まで
+    "admin_many": {
+        "group_name": "ゼミの打ち上げ",
+        "answer_url": "https://example.ngrok.app/g/a8Kx2pQz",
+        "members": [{"name": n, "done": i % 3 != 2} for i, n in enumerate(
+            ["大森", "小出", "太田", "佐藤", "鈴木", "高橋", "田中", "伊藤", "渡辺", "山本", "中村", "小林", "とても長い名前の参加者さんですよ"])],
+        "can_close": True,
     },
     "result": {
         "station": "新宿",
@@ -195,8 +214,10 @@ TEMPLATES = {
     "confirm_plate": "confirm_plate.html",  # 確認画面の予備案（案1：お皿を手前・奥に動かす）
     "done": "done.html",
     "done_organizer": "done.html",
+    "done_named": "done.html",
     "admin": "admin.html",
     "admin_empty": "admin.html",
+    "admin_many": "admin.html",
     "result": "result.html",
     "result_edge": "result.html",
     "result_empty": "result.html",

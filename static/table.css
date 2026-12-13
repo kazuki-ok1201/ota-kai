@@ -1,0 +1,145 @@
+/* （担当：B 小出）参加者の待機画面（done.html）と幹事のページ（admin.html）で読む。デザインラボの試作 07-prototypes/interactions/2026-12-13_claude_full-flow の kit/table.css */
+/* みんなの食卓（花瓶のある円卓）と、参加者の待機画面・幹事のページ（担当：B 小出）
+   見本：06-screens/06-waiting/approved/2026-12-13_chatgpt_waiting-table/index.html
+         06-screens/06-waiting/approved/2026-12-13_chatgpt_admin-link/admin-link.html（どちらも ChatGPT で制作。2026-12-13）
+   見本の値をそのまま写し、名前だけ tb- を付けた。見本の「最初から」「＋ 1人分を配膳」、人数・状態の切り替え、仮の名前は使わない */
+
+.tb-page { max-width: 520px; padding: 16px 18px 40px; font-family: var(--font-round); }
+.tb-page :focus-visible { outline: 3px solid #77351e; outline-offset: 2px; }
+.tb-page .steps .step.is-current .step-num { background: var(--accent); color: #fff; }
+
+/* ボタン（見本と同じ形：赤茶の枠。主なものは赤茶の地に白い文字） */
+.tb-btn {
+  font: inherit; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 100%;
+  min-height: 48px; color: var(--accent); background: #fffdf8; border: 1px solid var(--accent); border-radius: 6px; padding: 0 7px;
+  line-height: 1.25; text-decoration: none; margin: 0;
+}
+.tb-btn.primary { background: var(--accent); color: #fff; }
+.tb-btn:disabled { color: var(--muted); border-color: #cfb493; cursor: default; background: #fffdf8; }
+.tb-btn:enabled:hover, a.tb-btn:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* ---- ポムと、ミルクの丸窓 ---- */
+.tb-scene {
+  display: grid; grid-template-columns: 38% minmax(0, 1fr); align-items: center; position: relative; padding: 7px 0 16px;
+  background: radial-gradient(ellipse at 24% 66%, #fae2bc, transparent 53%);
+}
+.tb-plate { position: relative; width: 100%; aspect-ratio: .79; pointer-events: none; }
+.tb-plate::before {
+  content: ""; position: absolute; inset: 78% 4% 1%; border-radius: 50%; background: #ffe9cd;
+  box-shadow: inset 0 0 0 4px #fffaf0, 0 3px 0 #e8c69c, 0 9px 12px #935e2617;
+}
+.tb-plate .pomu { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 88%; overflow: hidden; }
+/* 400×400 の絵の、左上 (65, 22) から 幅 270・高さ 342 の範囲だけを、枠いっぱいに見せる */
+.tb-plate .pomu > svg { position: absolute; width: 148.148%; height: 116.959%; left: -24.074%; top: -6.433%; max-width: none; }
+.tb-plate .pomu-body-group { animation: none; }
+.tb-plate .cheer { position: absolute; inset: 0; pointer-events: none; color: #c58022; font-size: 21px; display: flex; justify-content: space-between; padding: 22% 0 0; }
+.tb-milk {
+  position: relative; display: grid; align-items: center; min-height: 120px; margin: 8px 0 14px; padding: 23px 8px 17px;
+  background: #fffef8; border: 2px solid #f3e2c7; border-radius: 38% 43% 40% 35% / 42% 45% 40% 44%;
+  box-shadow: 0 3px 0 #ecd7b9, 0 9px 17px #75492410; text-align: center;
+}
+.tb-milk::after { content: ""; position: absolute; left: -10px; bottom: 28%; width: 24px; height: 21px; clip-path: polygon(0 81%, 100% 0, 100% 100%); background: #fffef8; }
+.tb-milk b {
+  position: absolute; left: 12%; top: -11px; background: #934229; color: #fff; font-size: 14px; line-height: 26px; padding: 0 14px;
+  border-radius: 20px; letter-spacing: 3px; transform: rotate(-4deg); border: 2px solid #fff5df; box-shadow: 0 2px 4px #79432738;
+}
+.tb-milk p { white-space: normal; margin: 0; font-weight: bold; line-height: 26px; text-wrap: balance; overflow-wrap: anywhere; }
+@media (min-width: 540px) { .tb-scene { grid-template-columns: 204px 1fr; } }
+
+/* ---- 回答の控え（受付の判子） ---- */
+.tb-done { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 24px 14px 14px; margin: 0 2px 22px; box-shadow: 0 4px 0 #ecd9b8, 0 9px 15px #60381315; }
+.tb-done h1 { font-size: 20px; margin: 0; line-height: 24px; letter-spacing: .04em; color: var(--accent); }
+.tb-done p { font-size: 14px; line-height: 24px; margin: 0; overflow-wrap: anywhere; }
+.tb-done img { width: 62px; flex: none; transform: rotate(-11deg); }
+
+/* ---- みんなの食卓 ---- */
+.tb-place { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 3px 2px; }
+.tb-place h2 { font-size: 19px; margin: 0; color: var(--text); }
+.tb-place b { font-size: 14px; color: var(--brand); white-space: nowrap; }
+.tb-table { display: grid; grid-template-columns: 1fr; }
+.tb-table h3 { text-align: center; font-size: 14px; margin: 10px 0 0; color: #835433; }
+.board { position: relative; width: 100%; max-width: 354px; margin: auto; padding: 0; list-style: none; isolation: isolate; }
+.round { width: 292px; height: 292px; max-width: 100%; margin: auto; }
+.board.seats5, .board.seats6 { width: 322px; height: auto; aspect-ratio: 1; }
+.surface {
+  position: absolute; inset: 8px; border-radius: 50%; overflow: hidden; z-index: -1;
+  background: repeating-linear-gradient(86deg, transparent 0 21px, #93502815 22px, transparent 24px 46px), repeating-linear-gradient(94deg, #f6d7aa 0 43px, #d9a977 44px, #fbe0b6 46px 86px, #e8b984 87px);
+  border: 5px solid #c8884e; box-shadow: 0 5px #a96a40, 0 10px 14px #925c372d, inset 0 0 0 3px #ffe3b8, inset 0 0 22px #ba6b2444;
+}
+.surface::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: repeating-radial-gradient(ellipse 13% 160% at 38% 74%, transparent 0 5px, #aa5f2310 6px, transparent 7px 12px); box-shadow: inset 0 0 17px #98502130; }
+.tb-vase { display: contents; }
+.vase { position: absolute; width: 55px; left: 50%; top: 49%; transform: translate(-50%, -50%); filter: drop-shadow(1px 2px 1px #7652302b); }
+.seats2 .vase { width: 52px; }
+.seats3 .vase { width: 48px; top: 40%; }
+.seats4 .vase { width: 42px; }
+.seats5 .vase { width: 48px; top: 49%; }
+.seats6 .vase { width: 46px; }
+
+.seat { position: absolute; transform: translate(-50%, -50%); width: 80px; text-align: center; font-weight: bold; font-size: 15px; line-height: 21px; color: #462e1b; }
+.seats1 .seat, .seats2 .seat, .seats3 .seat, .seats4 .seat { width: 64px; }
+.seat i {
+  position: relative; display: grid; place-items: center; width: 57px; height: 51px; margin: 0 auto 5px; border-radius: 50%;
+  border: 2px dashed #966b47; background: #fff9ee66; font-style: normal; color: #745638; letter-spacing: 2px;
+}
+.seat.ok i {
+  background: radial-gradient(ellipse, #fffcf1 52%, #e4ac8d 54%, #fff4da 60%); border: 4px solid #fffef7; color: #245243; font-size: 21px;
+  box-shadow: 0 3px #ceaa85, 0 5px 7px #72401d22;
+}
+.seat.ok i::before { content: ""; position: absolute; inset: 1px; border: 2px dotted #bf704d; border-radius: 50%; }
+/* 長い名前（20字まで）は2行までにして、席どうしが重ならないようにする（全部の名前は、読み上げでは全部読む） */
+.seat-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.seat small { display: block; font-size: 12px; line-height: 17px; color: #583819; } /* 見本は #61401e。木目の濃い筋（#d9a977）の上で 4.38:1 になるので、少しだけ濃くした（4.5:1 以上） */
+.seat.ok small { color: #174335; }
+.seats5 .seat, .seats6 .seat { width: 68px; font-size: 14px; line-height: 18px; }
+.seats5 .seat i, .seats6 .seat i { width: 47px; height: 40px; margin-bottom: 2px; }
+.seats5 .seat small, .seats6 .seat small { line-height: 16px; }
+@media (min-width: 900px) {
+  .tb-page:has(.tb-table section + section) { max-width: 770px; }
+  .tb-table:has(section + section) { grid-template-columns: 1fr 1fr; }
+  .tb-page:has(.tb-table section + section) :is(.tb-scene, .tb-done, .tb-head, .tb-share, .tb-info, .tb-close, .tb-actions) { max-width: 480px; margin-inline: auto; }
+}
+
+.tb-info { text-align: center; font-size: 14px; line-height: 23px; margin: 21px 0 13px; }
+.tb-net { text-align: center; font-size: 14px; line-height: 22px; margin: 0 0 12px; color: #8a3a1f; font-weight: bold; }
+.tb-actions { display: grid; gap: 12px; }
+
+/* ---- 幹事のページ ---- */
+.tb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.tb-head h1 { font-size: 22px; line-height: 28px; margin: 0; overflow-wrap: anywhere; }
+.tb-head small { font-weight: bold; color: #8c4127; font-size: 13px; letter-spacing: .2em; }
+.tb-badge { background: #e3ecdd; color: #245243; padding: 5px 12px; border-radius: 16px; font-weight: bold; font-size: 14px; white-space: nowrap; }
+.tb-share { padding: 10px 14px 5px; margin: 0 0 12px; box-shadow: 0 4px #edd8b6, 0 8px 13px #72442017; }
+.tb-share summary {
+  display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 5px; cursor: pointer; list-style: none;
+  color: #883b21; font-size: 15px; font-weight: bold; border: 1px solid var(--accent); border-radius: 6px;
+}
+.tb-share summary::-webkit-details-marker { display: none; }
+.tb-share summary::before { content: ""; width: 15px; height: 17px; margin-right: 8px; border: 1px solid; border-radius: 2px; background: repeating-linear-gradient(currentColor 0 1px, transparent 1px 4px) center / 9px 9px no-repeat; }
+.tb-share summary::after { content: "＋"; font-size: 22px; }
+.tb-share details[open] summary::after { content: "−"; }
+.tb-share summary span { flex: 1; text-align: center; }
+.tb-share label { display: block; margin: 12px 0 0; font-size: 14px; font-weight: bold; line-height: 24px; color: var(--muted); }
+.tb-url { display: block; width: 100%; background: none; border: 0; border-bottom: 1px dashed #a47d56; font: 14px/24px var(--font-round); color: #534332; margin: 0 0 12px; padding: 0; }
+.tb-feedback { font-size: 13px; line-height: 22px; color: #625346; margin: 6px 0 0; min-height: 22px; }
+.tb-page.is-admin .tb-scene { grid-template-columns: 32% minmax(0, 1fr); padding: 0; margin: 12px auto 4px; }
+.tb-page.is-admin .tb-milk { min-height: 96px; padding: 23px 9px; }
+.tb-page.is-admin .tb-milk p { font-size: 15px; line-height: 24px; }
+.tb-page.is-admin .tb-plate { width: 95%; }
+.tb-page.is-admin .tb-info { margin: 10px 0; font-size: 15px; font-weight: bold; color: #275447; }
+.tb-close { margin: 12px 0 0; }
+.tb-close .tb-btn.pending { background: #fffaf0; color: #903c20; border: 1.5px solid #a94a28; }
+.tb-close .tb-btn.pending:disabled { color: var(--muted); border-color: #cfb493; }
+.tb-failed { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: #fff3ec; border: 1px solid #e1b49b; color: #7a2f17; font-size: 14px; line-height: 22px; font-weight: bold; }
+
+.tb-dialog { width: min(340px, 90vw); text-align: center; border: 1px solid #e6cead; background: #fffaf1; border-radius: 18px; padding: 22px; color: var(--text); max-height: 85vh; overflow: auto; font-family: var(--font-round); }
+.tb-dialog::backdrop { background: #46342688; }
+.tb-dialog h2 { font-size: 21px; margin: 0 0 10px; }
+.tb-dialog p { margin: 0 0 8px; line-height: 1.6; overflow-wrap: anywhere; }
+.tb-dialog .tb-btn { margin: 10px 0 0; }
+.tb-dialog .tb-err { color: #8a3a1f; font-weight: bold; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-page *, .tb-page *::before, .tb-page *::after { animation: none !important; transition: none !important; }
+}
+
+.tb-page .visually-hidden, .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
