@@ -104,12 +104,62 @@ def times_table():
     return {s: {c: from_candidate[c].get(s) for c in CANDIDATES} for s in STATIONS}
 
 
+TIMES = {}  # 出発駅 → {候補駅: 分}（data/times.csv の中身）
+
+
+def load_times(data_dir=DATA_DIR):
+    """data/times.csv（全駅 → 候補駅の最短時間の表）を読み込む。
+
+    ファイルがなければ、ダイクストラ法でその場で表を作る（times_table）。
+    """
+    TIMES.clear()
+    path = os.path.join(data_dir, "times.csv")
+    if not os.path.exists(path):
+        TIMES.update(times_table())
+        return
+    with open(path, encoding="utf-8", newline="") as f:
+        reader = csv.reader(f)
+        header = next(reader)
+        columns = header[1:]  # 1列目は「出発駅」、2列目からが候補駅
+        if columns != CANDIDATES:
+            raise ValueError("times.csv の候補駅が stations.csv と合いません。"
+                             "python notebooks/D_make_times.py で作り直してください")
+        for row in reader:
+            TIMES[row[0]] = {c: int(t) for c, t in zip(columns, row[1:])}
+
+
 def choose_meeting_station(stations):
-    """全員の最寄り駅から、集合駅・緯度経度・各自の移動時間を返す。"""
-    raise NotImplementedError
+    """全員の最寄り駅から、集合駅・緯度経度・各自の移動時間を返す。
+
+    入力：回答した人の最寄り駅のリスト。同じ駅が重なってもよい（例：["中野", "押上", "押上"]）
+    出力：{"station": 集合駅, "lat": 緯度, "lng": 経度, "times": {最寄り駅: 分}}
+          times は「駅 → 分」。名前ごとへの置き換えは app.py で行う（詳細設計A）
+    選び方：候補駅ごとに、全員の移動時間の最大値（一番遠い人の時間）を出し、
+            最大値が最も小さい駅を選ぶ。同じなら合計が小さい駅、それでも同じなら
+            stations.csv で先に並ぶ駅。同じ駅の人が2人いれば、合計には2回数える
+    """
+    if not stations:
+        raise ValueError("最寄り駅が1つもありません")
+    for s in stations:
+        if s not in TIMES:
+            raise ValueError(f"駅グラフにない駅です：{s}")
+
+    best = None  # (一番遠い人の時間, 合計, 並び順, 候補駅)
+    for order, candidate in enumerate(CANDIDATES):
+        minutes = [TIMES[s][candidate] for s in stations]
+        key = (max(minutes), sum(minutes), order, candidate)
+        if best is None or key < best:
+            best = key
+
+    station = best[3]
+    return {"station": station,
+            "lat": STATIONS[station]["lat"],
+            "lng": STATIONS[station]["lng"],
+            "times": {s: TIMES[s][station] for s in stations}}
 
 
 load_graph()
+load_times()
 
 
 if __name__ == "__main__":
@@ -118,3 +168,11 @@ if __name__ == "__main__":
     for origin, dest in [("中野", "大手町"), ("押上", "大手町"), ("北千住", "新宿"),
                          ("中野", "押上"), ("西馬込", "赤羽岩淵")]:
         print(f"{origin} → {dest}：{shortest_times(origin)[dest]}分")
+
+    # 集合駅を決める例（4人。押上の人が2人）
+    for members in [["中野", "北千住", "押上", "押上"],
+                    ["西馬込", "赤羽岩淵", "西船橋", "荻窪"],
+                    ["大手町"]]:
+        result = choose_meeting_station(members)
+        print(f"{members} → 集合駅：{result['station']}"
+              f"（{result['lat']}, {result['lng']}）、移動時間：{result['times']}")
