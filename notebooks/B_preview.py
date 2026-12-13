@@ -185,6 +185,9 @@ DUMMY["result_edge"] = {
     "note": "アレルギーや苦手な食材は、お店に確認してください。",
 }
 DUMMY["form_str"] = dict(DUMMY["form"], budgets=["2000", "3000"])  # 予算が文字で届いたとき
+# 同じ名前で注文票を出したとき：注文票の上にエラー、「続きから答える」の欄へ移る（app.py と同じ文）
+DUMMY["form_dup"] = dict(DUMMY["form"], error="「大森」さんはすでに回答を始めています。"
+                         "続きから答えるときは、下の「続きから答える」に名前だけ入れてください")
 
 # 確認画面：本番と同じく17ジャンルすべてを渡す。上の5つ以外は「普通」（推定）にする
 with open(os.path.join(ROOT, "data", "genres.json"), encoding="utf-8") as f:
@@ -222,6 +225,7 @@ TEMPLATES = {
     "result_edge": "result.html",
     "result_empty": "result.html",
     "form_str": "form.html",
+    "form_dup": "form.html",
 }
 
 
