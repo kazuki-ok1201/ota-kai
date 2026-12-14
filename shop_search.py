@@ -184,12 +184,18 @@ def _call_api(path, params=None, timeout=TIMEOUT_SEC):
         _api_retry_at = time.monotonic() + API_RETRY_SEC
         # 例外の文にはキーを含むURLが入ることがあるので、ログにも種類だけを出す
         raise _hotpepper_error(ERROR_CONNECT, f"つながりませんでした（{type(e).__name__}）") from None
-    except (ValueError, KeyError):
+    except (ValueError, KeyError, TypeError):
         raise _hotpepper_error(ERROR_RESPONSE, "返事を読めませんでした") from None
+    # 返事の形がちがっても HotpepperError にする（app.py は HotpepperError だけを受け取るので、
+    # ほかの例外だと、締め切りの画面がエラーになるため。12/14）
+    if not isinstance(results, dict):
+        raise _hotpepper_error(ERROR_RESPONSE, "返事の形がちがいます（results が辞書ではありません）")
 
     error = results.get("error")
     if error:
         first = error[0] if isinstance(error, list) else error
+        if not isinstance(first, dict):
+            first = {"message": first}
         raise _hotpepper_error(ERROR_RESPONSE, f"エラー {first.get('code')}：{first.get('message')}")
     return results
 
@@ -272,22 +278,45 @@ def _save_cache(station, genre, shops):
     }
     try:
         os.makedirs(CACHE_DIR, exist_ok=True)
-        with open(_cache_path(station, genre), "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=1)
+        # 一時ファイルに書いてから置きかえる（同じ駅・ジャンルを同時に保存しても、書きかけのファイルを
+        # 読まないため。12/14）。名前が .json で終わるので、もし残っても delete_old_cache が消す
+        fd, tmp_path = tempfile.mkstemp(dir=CACHE_DIR, prefix=".tmp_", suffix=".json")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=1)
+            os.replace(tmp_path, _cache_path(station, genre))
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.remove(tmp_path)
+            raise
     except OSError as e:
         print(f"検索結果を保存できませんでした（{type(e).__name__}）", file=sys.stderr)
 
 
+def _is_saved_shop(shop):
+    """保存した結果の店が、推薦に使える形か（_to_shop が作る項目がそろい、型が合うか）を返す。"""
+    return (isinstance(shop, dict)
+            and all(isinstance(shop.get(key), str)
+                    for key in ("id", "name", "url", "photo", "genre", "budget_code", "budget"))
+            and all(isinstance(shop.get(key), (int, float)) for key in ("lat", "lng"))
+            and "sub_genre" in shop and (shop["sub_genre"] is None or isinstance(shop["sub_genre"], str)))
+
+
 def _load_cache(station, genre):
-    """24時間以内に保存した検索結果を、(店のリスト, 取った時刻) で返す。なければ None。"""
+    """24時間以内に保存した検索結果を、(店のリスト, 取った時刻) で返す。なければ None。
+
+    形のおかしいファイル（店がリストでない、店の項目がない・型がちがう）も None にする
+    （推薦の途中で、HotpepperError でない例外で止まらないように。12/14）。
+    """
     try:
         with open(_cache_path(station, genre), encoding="utf-8") as f:
             data = json.load(f)
         fetched_at = datetime.fromisoformat(data["fetched_at"])
         shops = data["shops"]
+        too_old = datetime.now() - fetched_at > timedelta(hours=CACHE_HOURS)
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    if datetime.now() - fetched_at > timedelta(hours=CACHE_HOURS):
+    if too_old or not isinstance(shops, list) or not all(_is_saved_shop(shop) for shop in shops):
         return None
     return shops, fetched_at
 
@@ -371,8 +400,11 @@ def search(genre, meeting, use_cache=True):
             "order": ORDER_RECOMMENDED,
             "count": SEARCH_COUNT,
         }, timeout=CACHED_TIMEOUT_SEC if cached else TIMEOUT_SEC)
+        raw_shops = results.get("shop") or []
+        if not isinstance(raw_shops, list):
+            raise _hotpepper_error(ERROR_RESPONSE, "返事の形がちがいます（shop がリストではありません）")
         shops = []
-        for raw in results.get("shop", []):
+        for raw in raw_shops:
             try:
                 shops.append(_to_shop(raw))
             except (KeyError, TypeError, ValueError, AttributeError):
@@ -1049,6 +1081,10 @@ if __name__ == "__main__":
             (_FakeResponse(ValueError("JSONではない")), ERROR_RESPONSE, "返事を読めませんでした"),
             (_FakeResponse({"results": {"error": [{"code": "3000", "message": "パラメータが不正です"}]}}),
              ERROR_RESPONSE, "エラー 3000：パラメータが不正です"),
+            # 返事の形がちがうときも、HotpepperError にする（ほかの例外で締め切りの画面を止めない）
+            (_FakeResponse([1, 2]), ERROR_RESPONSE, "返事を読めませんでした"),
+            (_FakeResponse({"results": "文字"}), ERROR_RESPONSE, "返事の形がちがいます（results が辞書ではありません）"),
+            (_FakeResponse({"results": {"error": "文字だけのエラー"}}), ERROR_RESPONSE, "エラー None：文字だけのエラー"),
         ]:
             # つながらなかったあとの「30秒はAPIを呼ばない」を、毎回なくしてから確かめる
             requests.get, _api_retry_at = _fake_get(result), 0.0
@@ -1057,6 +1093,10 @@ if __name__ == "__main__":
         requests.get, _api_retry_at = _fake_get(requests.ConnectionError("確かめ用のキー")), 0.0
         _check_error(lambda: search("G008", {"station": "保存なし", "lat": 35.6896, "lng": 139.7006}),
                      ERROR_CONNECT, "保存なし・G008 は、24時間以内に保存した検索結果もありません")
+        # 店の一覧がリストでない返事も、保存した結果がなければ、使う人に向けた文で止まる
+        requests.get, _api_retry_at = _fake_get(_FakeResponse({"results": {"shop": {"id": "x"}}})), 0.0
+        _check_error(lambda: search("G008", {"station": "保存なし", "lat": 35.6896, "lng": 139.7006}),
+                     ERROR_RESPONSE, "返事の形がちがいます（shop がリストではありません）")
         # APIキーがないとき（.env を読まない、環境変数もない状態をまねる）
         _api_key, _load_env = real_api_key, (lambda path=ENV_PATH: None)
         saved_key = os.environ.pop("HOTPEPPER_API_KEY", None)
@@ -1110,6 +1150,32 @@ if __name__ == "__main__":
         requests.get, _api_key, CACHE_DIR, _api_retry_at = real_get, real_api_key, real_cache_dir, 0.0
     print(f"ネットが遅いときの確かめ（保存した結果があれば{CACHED_TIMEOUT_SEC}秒まで待つ、"
           f"つながらなければ{API_RETRY_SEC}秒はAPIを呼ばない）が通りました")
+
+    # 保存した結果のファイルの形がおかしいときは、保存した結果がないものとみなす（締め切りの画面を止めない）。
+    # 保存は一時ファイルに書いてから置きかえるので、書きかけのファイルは残らない
+    real_cache_dir = CACHE_DIR
+    try:
+        with tempfile.TemporaryDirectory() as CACHE_DIR:
+            good = _shop("保1", "G001", 0)
+            _save_cache("確かめ駅", "G001", [good])
+            assert os.listdir(CACHE_DIR) == [os.path.basename(_cache_path("確かめ駅", "G001"))], os.listdir(CACHE_DIR)
+            assert _names(_load_cache("確かめ駅", "G001")[0]) == ["保1"]
+            now_text = datetime.now().isoformat(timespec="seconds")
+            for why, data in [
+                ("店がリストでない", {"fetched_at": now_text, "shops": {"保1": good}}),
+                ("店に緯度がない", {"fetched_at": now_text, "shops": [{k: v for k, v in good.items() if k != "lat"}]}),
+                ("緯度が文字", {"fetched_at": now_text, "shops": [{**good, "lat": "35.0"}]}),
+                ("名前がない", {"fetched_at": now_text, "shops": [{**good, "name": None}]}),
+                ("取った時刻にタイムゾーンが付いている", {"fetched_at": now_text + "+09:00", "shops": [good]}),
+                ("中身がリスト", [good]),
+            ]:
+                with open(_cache_path("確かめ駅", "G002"), "w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False)
+                assert _load_cache("確かめ駅", "G002") is None, why
+    finally:
+        CACHE_DIR = real_cache_dir
+    print("保存した結果の形がおかしいときの確かめ（店がリストでない・項目がない・型がちがう・時刻の形がちがう"
+          "ファイルは使わない、保存のあとに一時ファイルが残らない）が通りました")
 
     # ===== 実際のAPIで確かめる =====
     # 新宿駅で焼肉（G008）を検索する
