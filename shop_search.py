@@ -73,6 +73,8 @@ CHAIN_NAME_MIN_LEN = 4
 MAX_TRIED_GENRES = 6
 # 推薦の結果に入れる店の項目（システム設計1.7「おすすめの店」）。このほかに推薦理由の reason を付ける
 SHOP_KEYS = ("name", "url", "distance_m", "budget", "photo")
+# 写真のない店に、ホットペッパーが入れる「NO IMAGE」の画像のURLに含まれる文字（例：…/m30_img_noimage.gif）
+NO_IMAGE_MARK = "noimage"
 # 評価の5段階の名前（システム設計1.7「評価の5段階」）。ジャンルの推薦理由に使う
 GRADE_NAMES = {"2": "食べたい", "1": "やや食べたい", "0": "普通", "-1": "やや避けたい", "-2": "避けたい"}
 
@@ -243,11 +245,13 @@ def _to_shop(raw):
     """
     sub_genre = raw.get("sub_genre") or {}
     budget = raw.get("budget") or {}
+    photo = raw.get("photo", {}).get("pc", {}).get("l") or ""
     return {
         "id": raw["id"],
         "name": raw["name"],
         "url": raw.get("urls", {}).get("pc", ""),
-        "photo": raw.get("photo", {}).get("pc", {}).get("l", ""),
+        # 「NO IMAGE」の画像は出さない（結果画面は、写真が空なら写真の枠を出さない。12/14）
+        "photo": "" if NO_IMAGE_MARK in photo.lower() else photo,
         "lat": float(raw["lat"]),
         "lng": float(raw["lng"]),
         "genre": raw["genre"]["code"],
@@ -1176,6 +1180,17 @@ if __name__ == "__main__":
         CACHE_DIR = real_cache_dir
     print("保存した結果の形がおかしいときの確かめ（店がリストでない・項目がない・型がちがう・時刻の形がちがう"
           "ファイルは使わない、保存のあとに一時ファイルが残らない）が通りました")
+
+    # 写真のない店の「NO IMAGE」の画像は、空にする（結果画面は、写真の枠を出さない）
+    raw_shop = {"id": "J1", "name": "写真なし", "lat": "35.0", "lng": "139.0",
+                "genre": {"code": "G001", "name": "居酒屋"},
+                "photo": {"pc": {"l": "https://imgfp.hotp.jp/SYS/cmn/images/common/diary/custom/m30_img_noimage.gif"}}}
+    assert _to_shop(raw_shop)["photo"] == ""
+    raw_shop["photo"]["pc"]["l"] = "https://imgfp.hotp.jp/IMGH/00/00/P000000000/P000000000_238.jpg"
+    assert _to_shop(raw_shop)["photo"] == raw_shop["photo"]["pc"]["l"]
+    raw_shop["photo"]["pc"]["l"] = None
+    assert _to_shop(raw_shop)["photo"] == ""
+    print("「NO IMAGE」の画像を出さない確かめ（写真のある店はそのまま、写真が空の店も空）が通りました")
 
     # ===== 実際のAPIで確かめる =====
     # 新宿駅で焼肉（G008）を検索する
