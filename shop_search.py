@@ -26,6 +26,12 @@ from aggregate import majority_grade
 API_BASE = "https://webservice.recruit.co.jp/hotpepper"
 # APIを呼ぶときに待つ最長の秒数（締め切りから結果まで5秒以内が目標のため）
 TIMEOUT_SEC = 5
+# 24時間以内に保存した結果があるときに待つ最長の秒数。待ちきれなければ、保存した結果を使う
+# （会場のネットが遅くても、デモの朝に保存した駅なら長く待たせないため。12/14）
+CACHED_TIMEOUT_SEC = 2
+# 一度つながらなかったら、この秒数のあいだはAPIを呼ばずに、すぐ「つながりませんでした」にする
+# （ジャンルごとに同じ待ちをくり返さないため。12/14）
+API_RETRY_SEC = 30
 # このファイルのあるフォルダ（リポジトリの直下）
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # .env はリポジトリの直下に置く
@@ -153,19 +159,29 @@ def _api_key():
     return key
 
 
-def _call_api(path, params=None):
-    """ホットペッパーAPIを呼び、返ってきた中身の results を返す。
+# 次にAPIを呼んでよい時刻（time.monotonic() の値）。つながらなかったときに、API_RETRY_SEC 秒後にする
+_api_retry_at = 0.0
+
+
+def _call_api(path, params=None, timeout=TIMEOUT_SEC):
+    """ホットペッパーAPIを呼び、返ってきた中身の results を返す。timeout は返事を待つ最長の秒数。
 
     HTTPのステータスはエラーのときも200なので、中身の results.error を見る。
     使えなかったときは、使う人に向けた文の HotpepperError を出す（くわしい原因はログに出す）。
+    つながらなかったら、そのあと API_RETRY_SEC 秒は、APIを呼ばずにすぐ HotpepperError を出す。
     """
+    global _api_retry_at
+    wait = _api_retry_at - time.monotonic()
+    if wait > 0:
+        raise _hotpepper_error(ERROR_CONNECT, f"さっきつながらなかったので、あと{wait:.0f}秒はAPIを呼びません")
     query = {"key": _api_key(), "format": "json"}
     query.update(params or {})
     try:
-        response = requests.get(f"{API_BASE}/{path}/v1/", params=query, timeout=TIMEOUT_SEC)
+        response = requests.get(f"{API_BASE}/{path}/v1/", params=query, timeout=timeout)
         response.raise_for_status()
         results = response.json()["results"]
     except requests.RequestException as e:
+        _api_retry_at = time.monotonic() + API_RETRY_SEC
         # 例外の文にはキーを含むURLが入ることがあるので、ログにも種類だけを出す
         raise _hotpepper_error(ERROR_CONNECT, f"つながりませんでした（{type(e).__name__}）") from None
     except (ValueError, KeyError):
@@ -335,6 +351,7 @@ def search(genre, meeting, use_cache=True):
 
     取れた結果は data/cache/ に保存する。APIを使えないとき（キーがない、エラー、
     つながらない）は、24時間以内に保存した結果を使う。それもなければ HotpepperError を出す。
+    保存した結果があるときは、APIの返事を待つのを CACHED_TIMEOUT_SEC 秒までにする。
     use_cache=False のときは、保存した結果を使わずに HotpepperError を出す
     （prefetch で、APIから取り直せたかを確かめるため）。
     """
@@ -342,6 +359,8 @@ def search(genre, meeting, use_cache=True):
     if not isinstance(genre, str) or not re.fullmatch(r"G\d{3}", genre):
         raise ValueError(f"ジャンルはジャンルコード（G と数字3桁）で渡してください（{genre!r}）")
     station, lat, lng = meeting["station"], meeting["lat"], meeting["lng"]
+    # 保存した結果があれば、APIを待つのを短くする（待ちきれなければ、保存した結果を使う）
+    cached = _load_cache(station, genre) if use_cache else None
 
     try:
         results = _call_api("gourmet", {
@@ -351,7 +370,7 @@ def search(genre, meeting, use_cache=True):
             "genre": genre,
             "order": ORDER_RECOMMENDED,
             "count": SEARCH_COUNT,
-        })
+        }, timeout=CACHED_TIMEOUT_SEC if cached else TIMEOUT_SEC)
         shops = []
         for raw in results.get("shop", []):
             try:
@@ -362,7 +381,6 @@ def search(genre, meeting, use_cache=True):
     except HotpepperError as e:
         if not use_cache:
             raise
-        cached = _load_cache(station, genre)
         if cached is None:
             # 結果画面に出る文は、使う人に向けた文のままにする。保存した結果もないことはログに出す
             print(f"{station}・{genre} は、24時間以内に保存した検索結果もありません", file=sys.stderr)
@@ -1032,10 +1050,11 @@ if __name__ == "__main__":
             (_FakeResponse({"results": {"error": [{"code": "3000", "message": "パラメータが不正です"}]}}),
              ERROR_RESPONSE, "エラー 3000：パラメータが不正です"),
         ]:
-            requests.get = _fake_get(result)
+            # つながらなかったあとの「30秒はAPIを呼ばない」を、毎回なくしてから確かめる
+            requests.get, _api_retry_at = _fake_get(result), 0.0
             _check_error(lambda: _call_api("gourmet"), message, detail)
         # 保存した検索結果もないときも、画面の文は同じ。保存した結果もないことはログに出す
-        requests.get = _fake_get(requests.ConnectionError("確かめ用のキー"))
+        requests.get, _api_retry_at = _fake_get(requests.ConnectionError("確かめ用のキー")), 0.0
         _check_error(lambda: search("G008", {"station": "保存なし", "lat": 35.6896, "lng": 139.7006}),
                      ERROR_CONNECT, "保存なし・G008 は、24時間以内に保存した検索結果もありません")
         # APIキーがないとき（.env を読まない、環境変数もない状態をまねる）
@@ -1047,9 +1066,50 @@ if __name__ == "__main__":
             if saved_key is not None:
                 os.environ["HOTPEPPER_API_KEY"] = saved_key
     finally:
-        requests.get, _api_key, _load_env = real_get, real_api_key, real_load_env
+        requests.get, _api_key, _load_env, _api_retry_at = real_get, real_api_key, real_load_env, 0.0
     print("お店を検索できなかったときの文（画面には使う人に向けた文、くわしい原因はログ、キーはどちらにも出ない）"
           "の確かめが通りました")
+
+    # ネットが遅い・止まっているとき：保存した結果があれば、APIを待つのは CACHED_TIMEOUT_SEC 秒まで。
+    # 一度つながらなかったら、API_RETRY_SEC 秒のあいだはAPIを呼ばない。一時フォルダに保存して確かめる
+    waits = []
+
+    def _slow_get(*args, timeout=None, **kwargs):
+        waits.append(timeout)
+        raise requests.ConnectTimeout("確かめ用のキー")
+
+    real_get, real_api_key, real_cache_dir = requests.get, _api_key, CACHE_DIR
+    requests.get, _api_key, _api_retry_at = _slow_get, (lambda: "確かめ用のキー"), 0.0
+    test_meeting = {"station": "確かめ駅", "lat": 35.0, "lng": 139.0}
+    log = io.StringIO()
+    try:
+        with tempfile.TemporaryDirectory() as CACHE_DIR, contextlib.redirect_stderr(log):
+            _save_cache("確かめ駅", "G001", [_shop("保1", "G001", 0)])
+            # 保存した結果があるので、待つのは2秒まで。待ちきれなければ、保存した結果を使う
+            assert _names(search("G001", test_meeting)) == ["保1"]
+            assert waits == [CACHED_TIMEOUT_SEC], waits
+            # つながらなかったので、30秒のあいだはAPIを呼ばずに止まる（G002 は保存した結果もない）
+            try:
+                search("G002", test_meeting)
+            except HotpepperError as e:
+                assert str(e) == ERROR_CONNECT
+            else:
+                raise AssertionError("つながらなかったあとなのにエラーにならなかった")
+            assert waits == [CACHED_TIMEOUT_SEC], waits
+            # 30秒たったら、またAPIを呼ぶ。保存した結果がなければ5秒まで待つ。
+            # prefetch（use_cache=False）は、保存した結果があっても5秒まで待つ
+            for genre, use_cache in [("G002", True), ("G001", False)]:
+                _api_retry_at = 0.0
+                try:
+                    search(genre, test_meeting, use_cache=use_cache)
+                except HotpepperError:
+                    pass
+            assert waits == [CACHED_TIMEOUT_SEC, TIMEOUT_SEC, TIMEOUT_SEC], waits
+        assert "あと30秒はAPIを呼びません" in log.getvalue(), log.getvalue()
+    finally:
+        requests.get, _api_key, CACHE_DIR, _api_retry_at = real_get, real_api_key, real_cache_dir, 0.0
+    print(f"ネットが遅いときの確かめ（保存した結果があれば{CACHED_TIMEOUT_SEC}秒まで待つ、"
+          f"つながらなければ{API_RETRY_SEC}秒はAPIを呼ばない）が通りました")
 
     # ===== 実際のAPIで確かめる =====
     # 新宿駅で焼肉（G008）を検索する
@@ -1114,7 +1174,7 @@ if __name__ == "__main__":
     print("推薦のあと、data/cache に24時間を過ぎた検索結果は残っていません")
 
     # APIを使えない状態をまねて、保存した検索結果が使われるかを確かめる
-    def _api_stopped(path, params=None):
+    def _api_stopped(path, params=None, timeout=None):
         raise HotpepperError("確かめのためにAPIを止めています")
 
     _call_api = _api_stopped
