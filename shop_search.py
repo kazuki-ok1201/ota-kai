@@ -62,7 +62,8 @@ NEAR_M = 500
 # 同じチェーンを見分けるとき、「短いほうの名前が、長いほうの名前に含まれる」を使う最短の文字数。
 # 3文字以下だと、「ちから」と「海のちから」のように、別の店を同じと見なしやすい（12/11、4駅×8ジャンルで試した）
 CHAIN_NAME_MIN_LEN = 4
-# 繰り下げを含めて、試すジャンルの数の上限（締め切りから5秒以内に収めるため）
+# 順位どおりに試すジャンルの数（締め切りから5秒以内に収めるため）。ここまでで3ジャンルそろわなければ、
+# 7位より下の、みんなが避けていないジャンルをまとめて試す（予算が低くてもおすすめが出るように。12/14）
 MAX_TRIED_GENRES = 6
 # 推薦の結果に入れる店の項目（システム設計1.7「おすすめの店」）。このほかに推薦理由の reason を付ける
 SHOP_KEYS = ("name", "url", "distance_m", "budget", "photo")
@@ -102,7 +103,7 @@ NOTES = [
 # 推薦が3ジャンルに満たない（1〜2ジャンル）ときに、A が note に足す説明の文（Issue #31）。
 # {n} にジャンルの数を入れて使う：FEW_GENRES_NOTE.format(n=len(genres))
 # 0ジャンルのときは、結果画面がもともと「お店が少ない」と出すので使わない。
-# 予算だけでなく、好みの上位6ジャンルに店が少ないこともあるので「予算と好み」と書く
+# 予算だけでなく、みんなが避けていないジャンルに店が少ないこともあるので「予算と好み」と書く
 FEW_GENRES_NOTE = "予算と好みに合うお店が近くに少なかったため、おすすめが{n}ジャンルになりました"
 
 # お店を検索できなかったときの文。HotpepperError の文になり、A が結果画面に「お店を検索できませんでした：」に
@@ -458,6 +459,12 @@ def _search_many(genres, meeting, use_cache=True):
         return list(pool.map(lambda genre: _search_or_error(genre, meeting, use_cache), genres))
 
 
+def _not_avoided(genre_votes):
+    """みんなが避けていないジャンル（評価の真ん中が「普通」以上）かを、票の内訳から返す。票がなければ False。"""
+    grades = [int(grade) for grade, count in genre_votes.items() for _ in range(count)]
+    return bool(grades) and majority_grade(grades) >= 0
+
+
 def _genre_reason(votes):
     """ジャンルの推薦理由の文を作る。例：4人中3人が「やや食べたい」以上
 
@@ -524,7 +531,9 @@ def recommend(ranking, votes, meeting, max_budget):
       店は駅に近い順。reason は推薦理由の文（ジャンルは何人中何人がその評価以上かと
       「避けたい」の人数、店は選んだ範囲の中でのホットペッパーのおすすめ順の順位）。
     上位3ジャンルを同時に検索し、3店そろわないジャンルがあれば、次の3ジャンルを
-    同時に検索して繰り下げる。試すのは6ジャンルまでで、それでもそろわなければ、
+    同時に検索して繰り下げる。上位6ジャンルでそろわなければ、7位より下のジャンルのうち、
+    みんなが避けていない（評価の真ん中が「普通」以上）ものをまとめて同時に検索し、順位の順に
+    繰り下げる（予算が低くても、おすすめが出るように。12/14）。それでもそろわなければ、
     見つかったジャンルだけを返す（0〜2個）。
     選ぶ途中で、検索できなかったジャンルに当たったら HotpepperError を出す
     （上の順位のジャンルが、知らないうちに抜けるのを防ぐため）。
@@ -533,11 +542,15 @@ def recommend(ranking, votes, meeting, max_budget):
     # 締め切るたびに、24時間を過ぎた保存結果を消す（ホットペッパーの規約。app.py は変えなくてよい）
     delete_old_cache()
     codes = set(budget_codes(max_budget))
-    tried = ranking[:MAX_TRIED_GENRES]
+    top = ranking[:MAX_TRIED_GENRES]
+    batches = [top[start:start + GENRES_TO_SHOW] for start in range(0, len(top), GENRES_TO_SHOW)]
+    # 7位より下は、みんなが避けていないジャンルだけを、上位6ジャンルでそろわなかったときにまとめて検索する
+    rest = [genre for genre in ranking[MAX_TRIED_GENRES:] if _not_avoided(votes.get(genre, {}))]
+    if rest:
+        batches.append(rest)
     result = []
     used_ids = set()
-    for start in range(0, len(tried), GENRES_TO_SHOW):
-        batch = tried[start:start + GENRES_TO_SHOW]
+    for batch in batches:
         for genre, shops in zip(batch, _search_many(batch, meeting)):
             if isinstance(shops, HotpepperError):
                 raise shops
@@ -695,7 +708,8 @@ if __name__ == "__main__":
 
     # 店を選ぶ段階を、作った店で確かめる（リストの並びは、おすすめ順のつもり）
     test_genre_names = {"G001": "居酒屋", "G004": "和食", "G007": "中華", "G008": "焼肉・ホルモン",
-                        "G013": "ラーメン", "G014": "カフェ・スイーツ", "G017": "韓国料理"}
+                        "G013": "ラーメン", "G014": "カフェ・スイーツ", "G016": "お好み焼き・もんじゃ",
+                        "G017": "韓国料理"}
 
     def _shop(name, genre, distance_m, sub_genre=None, budget_code="B002"):
         budget = {"B002": "2001～3000円", "B003": "3001～4000円"}[budget_code]
@@ -883,12 +897,24 @@ if __name__ == "__main__":
     assert all(set(e) == {"genre", "votes", "reason", "shops"} for e in result)
     assert all(set(s) == set(SHOP_KEYS) | {"reason"} for e in result for s in e["shops"])
 
-    # 3店そろうジャンルがなければ、6ジャンルまで試して、空のリストを返す
+    # 3店そろうジャンルがなければ、上位6ジャンルのあと、7位より下のみんなが避けていないジャンル（G014）も
+    # 試して、空のリストを返す
     called.clear()
     fake_errors = set()
     full_shops, fake_shops = fake_shops, {}
     assert recommend(fake_ranking, fake_votes, meeting, 3000) == []
-    assert len(called) == MAX_TRIED_GENRES
+    assert sorted(called) == sorted(fake_ranking), called
+
+    # 上位6ジャンルで1ジャンルしかそろわなければ（予算が低いときなど）、7位より下のジャンルで埋める。
+    # みんなが避けている（評価の真ん中が「やや避けたい」以下の）G016 は、店があっても検索しない
+    called.clear()
+    fake_shops = {genre: full_shops[genre] for genre in ("G007", "G008", "G017", "G014")}
+    fake_shops["G016"] = [_shop("お1", "G016", 100), _shop("お2", "G016", 200), _shop("お3", "G016", 300)]
+    result = recommend(fake_ranking + ["G016"], {**fake_votes, "G016": {"-1": 3, "2": 1}}, meeting, 3000)
+    assert [e["genre"] for e in result] == ["G007", "G014"], result
+    assert result[1]["reason"] == "全員が「普通」以上"
+    assert "G016" not in called, called
+    assert not _not_avoided({"-1": 2, "0": 2}) and _not_avoided({"0": 2, "-2": 1}) and not _not_avoided({})
 
     # 3ジャンルに満たなければ、見つかったジャンルだけを返す（焼肉は2店なので、出せるのは中華と居酒屋）。
     # A は FEW_GENRES_NOTE にジャンルの数を入れて、note に足す
@@ -909,8 +935,8 @@ if __name__ == "__main__":
         raise AssertionError("検索できないジャンルがあったのにエラーにならなかった")
     search = real_search
     delete_old_cache = real_delete_old_cache
-    print("推薦の流れ（はじめに古い保存結果を消す、繰り下げ、同じ店を2回出さない、6ジャンルまで、"
-          "3ジャンルに満たないときの説明の文、エラー、推薦理由）の確かめが通りました")
+    print("推薦の流れ（はじめに古い保存結果を消す、繰り下げ、同じ店を2回出さない、7位より下はみんなが"
+          "避けていないジャンルだけ、3ジャンルに満たないときの説明の文、エラー、推薦理由）の確かめが通りました")
 
     # デモの朝の保存（prefetch）を、search の代わりに作った関数で確かめる（APIは呼ばない）
     # 駅の一覧（D）とジャンルの一覧（C）は、本物のファイルを読む
