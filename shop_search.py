@@ -4,7 +4,9 @@
 詳細設計：docs/詳細設計/E_推薦.md
 """
 
+import contextlib
 import csv
+import io
 import json
 import math
 import os
@@ -103,9 +105,25 @@ NOTES = [
 # 予算だけでなく、好みの上位6ジャンルに店が少ないこともあるので「予算と好み」と書く
 FEW_GENRES_NOTE = "予算と好みに合うお店が近くに少なかったため、おすすめが{n}ジャンルになりました"
 
+# お店を検索できなかったときの文。HotpepperError の文になり、A が結果画面に「お店を検索できませんでした：」に
+# 続けて出す。使う人に向けた文にするので、「API」や例外の名前は入れない（くわしい原因はログに出す。12/14）
+ERROR_CONNECT = "ホットペッパーグルメにつながりませんでした"
+ERROR_RESPONSE = "ホットペッパーグルメから、お店の情報をもらえませんでした"
+ERROR_SETUP = "お店を探すための設定が足りません"
+
 
 class HotpepperError(Exception):
-    """ホットペッパーAPIを使えなかったときのエラー。"""
+    """ホットペッパーAPIを使えなかったときのエラー。
+
+    文（str(e)）は、A が結果画面に「お店を検索できませんでした：」に続けて出すので、使う人に向けた
+    文（ERROR_CONNECT など）にする。くわしい原因は、_hotpepper_error がログ（stderr）に出す。
+    """
+
+
+def _hotpepper_error(message, detail):
+    """使う人に向けた文の HotpepperError を作る。くわしい原因 detail は、開発する人のためにログに出す。"""
+    print(f"ホットペッパーAPIを使えませんでした：{detail}", file=sys.stderr)
+    return HotpepperError(message)
 
 
 def _load_env(path=ENV_PATH):
@@ -130,7 +148,7 @@ def _api_key():
     _load_env()
     key = os.environ.get("HOTPEPPER_API_KEY", "").strip()
     if not key:
-        raise HotpepperError(".env に HOTPEPPER_API_KEY を書いてください")
+        raise _hotpepper_error(ERROR_SETUP, ".env に HOTPEPPER_API_KEY を書いてください")
     return key
 
 
@@ -138,6 +156,7 @@ def _call_api(path, params=None):
     """ホットペッパーAPIを呼び、返ってきた中身の results を返す。
 
     HTTPのステータスはエラーのときも200なので、中身の results.error を見る。
+    使えなかったときは、使う人に向けた文の HotpepperError を出す（くわしい原因はログに出す）。
     """
     query = {"key": _api_key(), "format": "json"}
     query.update(params or {})
@@ -146,15 +165,15 @@ def _call_api(path, params=None):
         response.raise_for_status()
         results = response.json()["results"]
     except requests.RequestException as e:
-        # 例外の文にはキーを含むURLが入ることがあるので、種類だけを伝える
-        raise HotpepperError(f"ホットペッパーAPIにつながりませんでした（{type(e).__name__}）") from None
+        # 例外の文にはキーを含むURLが入ることがあるので、ログにも種類だけを出す
+        raise _hotpepper_error(ERROR_CONNECT, f"つながりませんでした（{type(e).__name__}）") from None
     except (ValueError, KeyError):
-        raise HotpepperError("ホットペッパーAPIの返事を読めませんでした") from None
+        raise _hotpepper_error(ERROR_RESPONSE, "返事を読めませんでした") from None
 
     error = results.get("error")
     if error:
         first = error[0] if isinstance(error, list) else error
-        raise HotpepperError(f"ホットペッパーAPIのエラー {first.get('code')}：{first.get('message')}")
+        raise _hotpepper_error(ERROR_RESPONSE, f"エラー {first.get('code')}：{first.get('message')}")
     return results
 
 
@@ -344,7 +363,9 @@ def search(genre, meeting, use_cache=True):
             raise
         cached = _load_cache(station, genre)
         if cached is None:
-            raise HotpepperError(f"{e}（24時間以内に保存した検索結果もありません）") from None
+            # 結果画面に出る文は、使う人に向けた文のままにする。保存した結果もないことはログに出す
+            print(f"{station}・{genre} は、24時間以内に保存した検索結果もありません", file=sys.stderr)
+            raise
         shops, fetched_at = cached
         print(f"{e}。{station}・{genre} は {fetched_at:%m/%d %H:%M} に保存した検索結果を使います",
               file=sys.stderr)
@@ -932,6 +953,77 @@ if __name__ == "__main__":
     search = real_search
     print("デモの朝の保存（全ジャンルを、保存した結果を使わずに検索する、同じ駅は1回、"
           "ない駅・候補でない駅・多すぎる駅では止まる）の確かめが通りました")
+
+    # お店を検索できなかったときの文：画面に出る文は使う人に向けた文（英字・数字なし）にして、
+    # くわしい原因はログ（stderr）に出す。requests.get などを、まねる関数に入れ替えて確かめる
+    class _FakeResponse:
+        """requests.get の返事のまね。json() で data を返す（data が例外なら、それを出す）。"""
+
+        def __init__(self, data):
+            self.data = data
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            if isinstance(self.data, Exception):
+                raise self.data
+            return self.data
+
+    def _fake_get(result):
+        """requests.get のまねを作る。result が例外なら出し、そうでなければ返事として返す。"""
+        def get(*args, **kwargs):
+            if isinstance(result, Exception):
+                raise result
+            return result
+        return get
+
+    def _check_error(action, message, detail):
+        """action が message の HotpepperError を出し、ログに detail が出て、キーはどちらにも出ないことを確かめる。"""
+        log = io.StringIO()
+        with contextlib.redirect_stderr(log):
+            try:
+                action()
+            except HotpepperError as e:
+                error = str(e)
+            else:
+                raise AssertionError(f"HotpepperError にならなかった（{detail}）")
+        assert error == message, error
+        assert re.fullmatch(r"[^A-Za-z0-9]+", error), error  # 「API」や例外の名前、エラーの番号を入れない
+        assert detail in log.getvalue(), log.getvalue()
+        assert "確かめ用のキー" not in error + log.getvalue()
+        print(f"  ログ「{detail}」→ 画面「お店を検索できませんでした：{error}」")
+
+    print("お店を検索できなかったときの文：")
+    real_get, real_api_key, real_load_env = requests.get, _api_key, _load_env
+    _api_key = lambda: "確かめ用のキー"  # .env がない人でも確かめられるように
+    try:
+        for result, message, detail in [
+            (requests.ConnectionError("https://example.com/?key=確かめ用のキー"), ERROR_CONNECT,
+             "つながりませんでした（ConnectionError）"),
+            (requests.Timeout("確かめ用のキー"), ERROR_CONNECT, "つながりませんでした（Timeout）"),
+            (_FakeResponse(ValueError("JSONではない")), ERROR_RESPONSE, "返事を読めませんでした"),
+            (_FakeResponse({"results": {"error": [{"code": "3000", "message": "パラメータが不正です"}]}}),
+             ERROR_RESPONSE, "エラー 3000：パラメータが不正です"),
+        ]:
+            requests.get = _fake_get(result)
+            _check_error(lambda: _call_api("gourmet"), message, detail)
+        # 保存した検索結果もないときも、画面の文は同じ。保存した結果もないことはログに出す
+        requests.get = _fake_get(requests.ConnectionError("確かめ用のキー"))
+        _check_error(lambda: search("G008", {"station": "保存なし", "lat": 35.6896, "lng": 139.7006}),
+                     ERROR_CONNECT, "保存なし・G008 は、24時間以内に保存した検索結果もありません")
+        # APIキーがないとき（.env を読まない、環境変数もない状態をまねる）
+        _api_key, _load_env = real_api_key, (lambda path=ENV_PATH: None)
+        saved_key = os.environ.pop("HOTPEPPER_API_KEY", None)
+        try:
+            _check_error(_api_key, ERROR_SETUP, ".env に HOTPEPPER_API_KEY を書いてください")
+        finally:
+            if saved_key is not None:
+                os.environ["HOTPEPPER_API_KEY"] = saved_key
+    finally:
+        requests.get, _api_key, _load_env = real_get, real_api_key, real_load_env
+    print("お店を検索できなかったときの文（画面には使う人に向けた文、くわしい原因はログ、キーはどちらにも出ない）"
+          "の確かめが通りました")
 
     # ===== 実際のAPIで確かめる =====
     # 新宿駅で焼肉（G008）を検索する
