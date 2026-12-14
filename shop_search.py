@@ -9,6 +9,7 @@ import math
 import os
 import re
 import sys
+import tempfile
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -248,6 +249,51 @@ def _load_cache(station, genre):
     return shops, fetched_at
 
 
+def delete_old_cache(cache_dir=None, now=None):
+    """保存した検索結果のうち、取ってから24時間を過ぎたものを消す。
+
+    入力：保存先のフォルダ（省略すると data/cache/）、今の時刻（省略すると今。確かめに使う）
+    出力：消したファイルの数
+    ホットペッパーの規約で、保存した結果は24時間以内に取り直すか消すため（24時間を過ぎた
+    結果は _load_cache でも使わない）。recommend のはじめに呼ぶので、締め切るたびに消える。
+    - 見るのは、保存先のフォルダの直下の .json だけ（.gitignore などは消さない）
+    - 取ってからの時間は、ファイルの中の fetched_at で測る。中身が読めないファイルは、
+      ファイルの更新時刻で測る（ほかの検索が書いている途中のファイルを消さないため）
+    - ちょうど24時間までは _load_cache と同じく使えるので残す
+    - 消せないファイル（ほかで開いているなど）は飛ばす。消せなくても、推薦は止めない
+    """
+    cache_dir = cache_dir or CACHE_DIR
+    now = now or datetime.now()
+    try:
+        names = os.listdir(cache_dir)
+    except OSError:
+        return 0  # フォルダがまだない（一度も保存していない）
+    deleted = 0
+    for name in names:
+        path = os.path.join(cache_dir, name)
+        if not name.endswith(".json") or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                age = now - datetime.fromisoformat(json.load(f)["fetched_at"])
+        except (OSError, ValueError, KeyError, TypeError):
+            try:
+                age = now - datetime.fromtimestamp(os.path.getmtime(path))
+            except OSError:
+                continue  # 見ている間に、ほかで消された
+        if age <= timedelta(hours=CACHE_HOURS):
+            continue
+        try:
+            os.remove(path)
+        except OSError:
+            continue
+        deleted += 1
+    if deleted:
+        # どのフォルダかも出す（確かめの一時フォルダと、本物の data/cache を見分けられるように）
+        print(f"24時間を過ぎた検索結果を{deleted}ファイル消しました（{cache_dir}）", file=sys.stderr)
+    return deleted
+
+
 def search(genre, meeting):
     """集合駅から1000m以内の、そのジャンルの店を、おすすめ順に返す（最大100店）。
 
@@ -449,7 +495,10 @@ def recommend(ranking, votes, meeting, max_budget):
     見つかったジャンルだけを返す（0〜2個）。
     選ぶ途中で、検索できなかったジャンルに当たったら HotpepperError を出す
     （上の順位のジャンルが、知らないうちに抜けるのを防ぐため）。
+    はじめに、24時間を過ぎた保存結果を消す（delete_old_cache）。
     """
+    # 締め切るたびに、24時間を過ぎた保存結果を消す（ホットペッパーの規約。app.py は変えなくてよい）
+    delete_old_cache()
     codes = set(budget_codes(max_budget))
     tried = ranking[:MAX_TRIED_GENRES]
     result = []
@@ -629,6 +678,40 @@ if __name__ == "__main__":
     print("推薦理由の文（何人中何人がその評価以上か、「避けたい」の人数、選んだ範囲の中でのおすすめ順の順位、"
           "別のジャンルの店）の確かめが通りました")
 
+    # 24時間を過ぎた保存結果を消す：一時フォルダに、取った時刻の違うファイルを作って確かめる
+    # （本物の data/cache は使わない）
+    with tempfile.TemporaryDirectory() as tmp:
+        now = datetime(2026, 12, 14, 21, 0)
+
+        def _put(name, content, hours_ago):
+            """一時フォルダにファイルを作り、ファイルの更新時刻を hours_ago 時間前にする"""
+            path = os.path.join(tmp, name)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(content)
+            t = (now - timedelta(hours=hours_ago)).timestamp()
+            os.utime(path, (t, t))
+
+        def _saved(hours_ago):
+            """取った時刻が hours_ago 時間前の、保存結果の中身"""
+            fetched_at = (now - timedelta(hours=hours_ago)).isoformat(timespec="seconds")
+            return json.dumps({"station": "新宿", "genre": "G008", "fetched_at": fetched_at, "shops": []})
+
+        _put("新しい.json", _saved(1), 1)
+        _put("ちょうど24時間.json", _saved(24), 24)  # ちょうど24時間までは使えるので残す
+        _put("古い.json", _saved(25), 25)
+        _put("古いが更新時刻は新しい.json", _saved(25), 0)  # 中の取った時刻で測る（コピーで更新時刻が変わっても消す）
+        _put("書いている途中.json", '{"station": "新宿", "fetch', 0)  # 読めなければ、更新時刻で測る
+        _put("壊れて古い.json", "{", 25)
+        _put(".gitignore", "*", 100)  # .json 以外は消さない
+        assert delete_old_cache(tmp, now) == 3
+        assert sorted(os.listdir(tmp)) == sorted(
+            [".gitignore", "ちょうど24時間.json", "新しい.json", "書いている途中.json"]), os.listdir(tmp)
+        # もう一度呼んでも、消すものはない。フォルダがなければ何もしない
+        assert delete_old_cache(tmp, now) == 0
+        assert delete_old_cache(os.path.join(tmp, "ない"), now) == 0
+    print("24時間を過ぎた保存結果だけを消す確かめ（中の取った時刻で測る、読めないファイルは更新時刻で測る、"
+          ".json 以外は残す）が通りました")
+
     # 推薦の流れを、search の代わりに作った店を返す関数で確かめる
     fake_ranking = ["G007", "G008", "G017", "G001", "G004", "G013", "G014"]
     fake_shops = {
@@ -652,6 +735,15 @@ if __name__ == "__main__":
 
     real_search = search
     search = _fake_search
+    # 古い保存結果を消す処理は、呼ばれたかだけを記録する（作った店での確かめで、data/cache を触らないため）
+    real_delete_old_cache = delete_old_cache
+    delete_calls = []
+
+    def _fake_delete_old_cache():
+        delete_calls.append(True)
+        return 0
+
+    delete_old_cache = _fake_delete_old_cache
     fake_votes = {code: {"0": 4} for code in fake_ranking}
     fake_votes["G007"] = {"2": 3, "-2": 1}
 
@@ -659,6 +751,7 @@ if __name__ == "__main__":
     # 6番目（G013）のエラーは、3ジャンルそろったあとなので関係ない
     fake_errors = {"G013"}
     result = recommend(fake_ranking, fake_votes, meeting, 3000)
+    assert delete_calls, "recommend のはじめに、24時間を過ぎた保存結果を消していない"
     assert [e["genre"] for e in result] == ["G007", "G001", "G004"], result
     assert _names(result[0]["shops"]) == ["中1", "中2", "中3"]
     assert result[0]["votes"] == {"2": 3, "-2": 1}
@@ -697,8 +790,9 @@ if __name__ == "__main__":
     else:
         raise AssertionError("検索できないジャンルがあったのにエラーにならなかった")
     search = real_search
-    print("推薦の流れ（繰り下げ、同じ店を2回出さない、6ジャンルまで、3ジャンルに満たないときの説明の文、"
-          "エラー、推薦理由）の確かめが通りました")
+    delete_old_cache = real_delete_old_cache
+    print("推薦の流れ（はじめに古い保存結果を消す、繰り下げ、同じ店を2回出さない、6ジャンルまで、"
+          "3ジャンルに満たないときの説明の文、エラー、推薦理由）の確かめが通りました")
 
     # ===== 実際のAPIで確かめる =====
     # 新宿駅で焼肉（G008）を検索する
@@ -758,6 +852,9 @@ if __name__ == "__main__":
         for s in e["shops"]:
             upper = re.search(r"(\d+)円$", s["budget"])
             assert upper and int(upper.group(1)) <= 3000, s["budget"]
+    # recommend のはじめに、24時間を過ぎた保存結果は消えている（もう一度消しても0ファイル）
+    assert delete_old_cache() == 0
+    print("推薦のあと、data/cache に24時間を過ぎた検索結果は残っていません")
 
     # APIを使えない状態をまねて、保存した検索結果が使われるかを確かめる
     def _api_stopped(path, params=None):
