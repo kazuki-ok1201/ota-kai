@@ -107,7 +107,8 @@
     }
     bell.onclick = () => call(true);
     // 幹事：ベルの画面を飛ばして、ポムが来るところから（音なし）
-    if (organizer) { bell.style.visibility = 'hidden'; call(false); }
+    // 札（本日のお席）は、ポムが話しはじめたときに1回だけ出す（2026-12-16。ページが出てくる途中で、出る → 消える → また出る、とちらついていたため）
+    if (organizer) { intro.classList.add('skip'); bell.style.visibility = 'hidden'; call(false); }
   }
 
   // 2. 同じミルクの吹き出しで2回話す（1字43ms。1回目は全文のあと3秒で次へ。最後は止まる。3回目のせりふは 2026-12-15 に消した）
@@ -187,6 +188,9 @@
     clearAll();
     const from = slip ? slip.getBoundingClientRect() : null;
     intro.remove();
+    // 前の画面から切り替わって入ったとき（幹事）、隠れていた注文票に vt.js の「下からそっと出る」印が残っている。
+    // そのまま見せると、透明からやり直して一瞬白くなる（2026-12-17）。紙が広がる動きだけにするため、印を外す
+    document.querySelectorAll('main .vt-layer').forEach((el) => { el.classList.remove('vt-layer'); el.style.removeProperty('--vt-i'); });
     document.documentElement.classList.remove('gt-on');
     window.scrollTo(0, 0);
     opener.click(); // 今の「注文票を書く」（notebook.js）：注文票を開き、最初の欄へ移る

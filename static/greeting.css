@@ -49,6 +49,8 @@ html.gt-on main, html.gt-on .site-footer { display: none; }
 #gt-sign small, #gt-sign strong { display: block; }
 #gt-sign strong { font-size: 22px; margin-top: 6px; overflow-wrap: anywhere; }
 #gt-intro.arrive #gt-sign { opacity: 0; translate: 0 -26px; }
+/* 幹事（ベルを飛ばす）：札ははじめから隠しておき、話しはじめたとき（.talk）に1回だけ出す（2026-12-16。greeting.js） */
+#gt-intro.skip:not(.talk) #gt-sign { opacity: 0; transition: none; }
 #gt-chime { opacity: 0; position: absolute; top: 37%; left: 76%; color: #b56b17; font-size: 26px; rotate: 15deg; }
 #gt-intro.arrive #gt-chime { animation: gt-shine 1.3s .23s; }
 @keyframes gt-shine { 40% { opacity: 1; translate: 0 -16px; } 100% { opacity: 0; translate: 0 -26px; } }

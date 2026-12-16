@@ -3,7 +3,8 @@
    2026-12-16 本人：スクロールする切り替え（今の画面が上へ出て、次の画面が下から入る strong）をやめ、自然な重ね替え（soft）にした
    - soft（ほとんどの画面）：前の画面が 0.18 秒で薄くなり、次の画面が 0.32 秒で出てくる。画面全体は動かさない。
      見えている見出し・カードなどだけが 8px 下から順に（0.04 秒ずつ）そっと上がって止まる（vt.js が .vt-layer を付ける）
-   - calm（チャット・確認）：ポム・丸窓・伝票・進み具合はその場に置いたまま、中身だけ入れ替える（ラボの最終版）
+   - calm（チャット・確認）：ポム・丸窓・伝票・進み具合はその場に置いたまま、中身だけ入れ替える（ラボの最終版）。
+     伝票・丸窓などの中身は、重ねずに一瞬で入れ替える（2026-12-17 本人の決定）
    - ポム（.vt-pomu）は、両方の画面にいるとき、前の位置と大きさから次へなめらかに移る
    - ヘッダーは動かさない。ブラウザの「戻る」も同じ動き
    - 強さは、行き先の画面の <html data-vt="soft|calm"> で決まる（base.html の block vt）
@@ -84,8 +85,17 @@ html.nb-vt-names .nb-tear { view-transition-name: nb-tear; }
   html[data-vt="calm"]::view-transition-old(nb-milk), html[data-vt="calm"]::view-transition-new(nb-milk) { height: auto; object-fit: none; object-position: top; }
   /* 伝票が縮むあいだ、前の伝票の下の部分を、枠の外に見せない */
   html[data-vt="calm"]::view-transition-group(nb-stack) { overflow: clip; }
-  html[data-vt="calm"]::view-transition-old(nb-stack), html[data-vt="calm"]::view-transition-old(nb-milk) { animation: vt-fade-out 240ms ease both; }
-  html[data-vt="calm"]::view-transition-new(nb-stack), html[data-vt="calm"]::view-transition-new(nb-milk) { animation: vt-fade-in 240ms ease both; }
+  /* 伝票・丸窓・進み具合・メモ帳のボタンの中身は、重ねずに一瞬で入れ替える（2026-12-17 本人の決定。前は 0.24 秒の重ね替えで、
+     真ん中で前と次の文字がうすく重なって見えた。ChatGPT の chat-cleanup.css の案）。前の中身はすぐ消し、次の中身ははじめから濃く出す */
+  html[data-vt="calm"]::view-transition-old(nb-stack), html[data-vt="calm"]::view-transition-old(nb-milk),
+  html[data-vt="calm"]::view-transition-old(nb-steps), html[data-vt="calm"]::view-transition-old(nb-book-open) { animation: none; opacity: 0; }
+  html[data-vt="calm"]::view-transition-new(nb-stack), html[data-vt="calm"]::view-transition-new(nb-milk),
+  html[data-vt="calm"]::view-transition-new(nb-steps), html[data-vt="calm"]::view-transition-new(nb-book-open) { animation: none; opacity: 1; }
+  /* 片方の画面にしかないときは、一瞬で消さずに、画面といっしょに薄くする */
+  html[data-vt="calm"]::view-transition-old(nb-stack):only-child, html[data-vt="calm"]::view-transition-old(nb-milk):only-child,
+  html[data-vt="calm"]::view-transition-old(nb-steps):only-child, html[data-vt="calm"]::view-transition-old(nb-book-open):only-child { opacity: 1; animation: vt-fade-out var(--vt-exit) ease both; }
+  html[data-vt="calm"]::view-transition-new(nb-stack):only-child, html[data-vt="calm"]::view-transition-new(nb-milk):only-child,
+  html[data-vt="calm"]::view-transition-new(nb-steps):only-child, html[data-vt="calm"]::view-transition-new(nb-book-open):only-child { animation: vt-fade-in var(--vt-enter) ease both; }
   /* ポムの表情は重ねず、一瞬で切り替える（重ねると、腕が二重に見えるため）。
      0.12 秒のところで、前の姿（手を伸ばす）と、ちぎって渡した紙が消え、次の姿（紙を抱える）が出る */
   html[data-vt="calm"]::view-transition-old(pomu), html[data-vt="calm"]::view-transition-old(nb-tear) { animation: vt-cut-out 420ms both; }
