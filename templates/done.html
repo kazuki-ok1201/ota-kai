@@ -3,11 +3,10 @@
 {% import "_steps.html" as progress %}
 {% import "_round_table.html" as table %}
 {% import "_cooking.html" as cooking %}
-{#- 参加者の回答完了・回答待ち（円卓）。12/13（A が B の画面を調整）：幹事のページと同じ形にした。
-    「結果を見る」はなくした（締め切られると自動で結果へ移る）。回答用リンクのコピーと、自分の回答を直す（確認画面へ）を足した。
-    幹事は回答し終えると幹事のページへ移るので、ここには来ない
+{#- 参加者の回答完了・回答待ち（花瓶のある円卓）
     見本：デザインラボ 06-screens/06-waiting/approved/2026-12-13_chatgpt_waiting-table/（ChatGPT で制作。2026-12-13）
-    app.py から今渡っている値：members [{name, done}]・group_name・name・answer_url・my_edit_url・status_url・result_url
+    app.py から今渡っている値：is_organizer・admin_url・members [{name, done}]・status_url・result_url・answer_url・my_edit_url（main）
+    A への提案の値（渡っていなくても動く）：name（自分の名前。「ご注文の控え ／ 〇〇さん」に出す）
     static/table.js が status_url を見て、食卓を新しくし、締め切られたら結果画面へ移る -#}
 {% block title %}回答完了｜Middish{% endblock %}
 {% block main_class %} tb-page is-admin{% endblock %}
@@ -19,6 +18,8 @@
 {% endblock %}
 {% block content %}
 {#- members は渡されないこともある（B_preview の done_organizer）。そのときは空の食卓 #}
+{#- 2026-12-15：幹事のページと同じ形にした（main と同じ）。伝票・受付の判子・「結果を見る」はなくした（締め切られると自動で結果へ移る）。
+    幹事は回答し終えると幹事のページへ移るので、「幹事のページへ」もなくした #}
 {%- set ms = members if members is defined else [] -%}
 {%- set answered = ms | selectattr("done") | list | length -%}
 {%- set total = ms | length -%}
@@ -27,10 +28,8 @@
 <div data-live="participant" data-status-url="{{ status_url if status_url is defined else '' }}"
      data-result-url="{{ result_url if result_url is defined else '' }}">
   {{ progress.steps(4) }}
-  <div class="tb-head">
-    <div><small>回答ありがとう{% if name is defined and name %}、{{ name }}さん{% endif %}</small><h1 data-revealed>{{ group_name if group_name is defined else 'みんなの食卓' }}</h1></div>
-    <span class="tb-badge" data-badge>{% if ready %}全員回答済み{% else %}受付中{% endif %}</span>
-  </div>
+
+  <h1 class="visually-hidden" data-revealed>回答を受け付けました</h1>
   <section class="tb-scene" aria-label="ポム">
     <div class="tb-plate" data-pomu>{{ pomu.pomu("order") }}{% if ready %}<span class="cheer" aria-hidden="true">✦<span>✦</span></span>{% endif %}</div>
     <div class="tb-milk"><b aria-hidden="true">ポム</b><p data-talk aria-live="polite"><span class="visually-hidden">ポム：</span>
@@ -52,6 +51,7 @@
   </section>
 
   <p class="tb-info tb-note">幹事が締め切ると、この画面が結果に切り替わります。</p>
+  {#- 回答用リンクのコピー（main と同じ。2026-12-15）。リンクの文字はふだん隠し、コピーできない端末では出して選ぶ（table.js） #}
   {%- if answer_url is defined %}
   <div class="tb-copy">
     <input class="tb-url" id="tb-url" readonly value="{{ answer_url }}" aria-label="回答用リンク" tabindex="-1">
@@ -59,8 +59,8 @@
     <p class="tb-feedback" data-feedback role="status"></p>
   </div>
   {%- endif %}
-  {%- if my_edit_url is defined %}<a class="tb-link" href="{{ my_edit_url }}">自分の回答を直す</a>{% endif %}
-
+  {#- 自分の回答を直す（確認画面へ。main と同じ。2026-12-15） #}
+  {%- if my_edit_url is defined and my_edit_url %}<a class="tb-link" href="{{ my_edit_url }}">自分の回答を直す</a>{% endif %}
   <noscript><p class="tb-info"><a href="">最新の状況を見る</a></p></noscript>
 
   {{ cooking.overlay() }}

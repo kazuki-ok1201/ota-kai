@@ -16,9 +16,9 @@
   const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (s) => page.querySelector(s);
   const HEADERS = { Accept: 'application/json', 'ngrok-skip-browser-warning': '1' };
-  // 席の位置。_round_table.html の POSITIONS と同じ（3人からは円の上に等間隔。12/13 夜）
-  const POS = [[], [[50, 50]], [[29, 50], [71, 50]], [[50, 21], [75.1, 64.5], [24.9, 64.5]], [[28.8, 28.8], [71.2, 28.8], [71.2, 71.2], [28.8, 71.2]], [[50, 20], [78.5, 40.7], [67.6, 74.3], [32.4, 74.3], [21.5, 40.7]], [[50, 20], [76, 35], [76, 65], [50, 80], [24, 65], [24, 35]], [[50, 17], [75.8, 29.4], [82.2, 57.3], [64.3, 79.7], [35.7, 79.7], [17.8, 57.3], [24.2, 29.4]], [[50, 17], [73.3, 26.7], [83, 50], [73.3, 73.3], [50, 83], [26.7, 73.3], [17, 50], [26.7, 26.7]], [[50, 15], [72.5, 23.2], [84.5, 43.9], [80.3, 67.5], [62, 82.9], [38, 82.9], [19.7, 67.5], [15.5, 43.9], [27.5, 23.2]], [[50, 14], [71.2, 20.9], [84.2, 38.9], [84.2, 61.1], [71.2, 79.1], [50, 86], [28.8, 79.1], [15.8, 61.1], [15.8, 38.9], [28.8, 20.9]], [[50, 13], [70, 18.9], [83.7, 34.6], [86.6, 55.3], [78, 74.2], [60.4, 85.5], [39.6, 85.5], [22, 74.2], [13.4, 55.3], [16.3, 34.6], [30, 18.9]], [[50, 13], [68.5, 18], [82, 31.5], [87, 50], [82, 68.5], [68.5, 82], [50, 87], [31.5, 82], [18, 68.5], [13, 50], [18, 31.5], [31.5, 18]]];
-  const vase = '';
+  const POS = [[], [[50, 79]], [[29, 50], [71, 50]], [[29, 34], [71, 34], [50, 72]], [[31, 32], [69, 32], [31, 68], [69, 68]],
+    [[34, 23], [66, 23], [20, 53], [80, 53], [50, 77]], [[34, 22], [66, 22], [17, 50], [83, 50], [34, 78], [66, 78]]];
+  const vase = (page.querySelector('.vase') || {}).outerHTML || '';
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // 今の画面にある食卓から、はじめの状態を読む（サーバーが描いたもの）
@@ -29,17 +29,17 @@
   function tables(list) {
     const n = list.length;
     if (!n) return `<section><div class="board round seats0"><div class="surface"></div>${vase}</div></section>`;
-    const count = n > 12 ? Math.ceil(n / 12) : 1;
+    const count = n > 6 ? Math.ceil(n / 6) : 1;
     let start = 0, html = '';
     for (let k = 0; k < count; k++) {
       const size = Math.floor(n / count) + (k < n % count ? 1 : 0);
       html += '<section>' + (count > 1 ? `<h3>テーブル ${k + 1}</h3>` : '')
-        + `<ul class="board round seats${size}${size >= 3 ? ' ring' : ''}${size >= 9 ? ' ring-l' : ''}" aria-label="${count > 1 ? `テーブル ${k + 1} の` : ''}回答の状況">`
+        + `<ul class="board round seats${size}" aria-label="${count > 1 ? `テーブル ${k + 1} の` : ''}回答の状況">`
         + POS[size].map(([x, y], i) => {
           const m = list[start + i];
-          return `<li class="seat${m.done ? ' ok' : ''}" style="left:${x}%;top:${y}%"><i aria-hidden="true">${m.done ? '✓' : '···'}</i><span class="seat-name" title="${esc(m.name)}">${esc(m.name)}</span><small>${m.done ? '回答済み' : '回答中'}</small></li>`;
+          return `<li class="seat${m.done ? ' ok' : ''}" style="left:${x}%;top:${y}%"><i aria-hidden="true">${m.done ? '✓' : '···'}</i><span class="seat-name">${esc(m.name)}</span><small>${m.done ? '回答済み' : '回答中'}</small></li>`;
         }).join('')
-        + `<li class="surface" aria-hidden="true"></li></ul></section>`;
+        + `<li class="surface" aria-hidden="true"></li><li class="tb-vase" aria-hidden="true">${vase}</li></ul></section>`;
       start += size;
     }
     return html;
@@ -47,14 +47,9 @@
 
   function words(list) {
     const { answered, total } = counts(list), ready = total > 0 && answered === total;
-    let talk, info;
-    if (isAdmin) {
-      talk = ready ? 'みんなの希望が<br>そろったね。' : answered === 0 ? 'みんなの回答を<br>待っているよ。' : `あと${total - answered}人だね。<br>もう少し待とうか。`;
-      info = ready ? '✓ 全員の回答がそろいました' : total === 0 ? 'まだ回答がありません' : '回答中　' + list.filter((m) => !m.done).map((m) => esc(m.name) + 'さん').join('、');
-    } else {
-      talk = ready ? 'みんなの希望が<br>そろったね。' : answered === 0 ? 'みんなの回答を<br>待っているよ。' : `あと${total - answered}人だね。<br>もう少し待とうか。`;
-      info = ready ? '✓ 全員の回答がそろいました' : total === 0 ? 'まだ回答がありません' : '回答中　' + list.filter((m) => !m.done).map((m) => esc(m.name) + 'さん').join('、');
-    }
+    // 完了画面も幹事のページと同じことばにする（main と同じ。2026-12-15）
+    const talk = ready ? 'みんなの希望が<br>そろったね。' : answered === 0 ? 'みんなの回答を<br>待っているよ。' : `あと${total - answered}人だね。<br>もう少し待とうか。`;
+    const info = ready ? '✓ 全員の回答がそろいました' : total === 0 ? 'まだ回答がありません' : '回答中　' + list.filter((m) => !m.done).map((m) => esc(m.name) + 'さん').join('、');
     return { answered, total, ready, talk, info };
   }
 
@@ -163,7 +158,8 @@
       await navigator.clipboard.writeText(url.value);
       fb.textContent = 'リンクをコピーしました。';
     } catch (e) {
-      url.classList.add('is-shown'); url.focus(); url.select();
+      url.classList.add('is-shown'); // 完了画面ではリンクの文字を隠しているので、出してから選ぶ（main と同じ。2026-12-15）
+      url.focus(); url.select();
       fb.textContent = 'リンクを選びました。コピーして送ってください。';
     }
   });
@@ -175,7 +171,7 @@
     const waitingNames = members.filter((m) => !m.done).map((m) => m.name + 'さん');
     const { answered } = counts(members);
     $('[data-warning]').textContent = waitingNames.length
-      ? `${waitingNames.join('、')}が回答中です。`
+      ? `${waitingNames.join('、')}が回答中です。今の回答は${answered}人分です。`
       : '全員が回答しました。';
   }
   if (dialog && closeForm && typeof dialog.showModal === 'function') {

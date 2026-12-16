@@ -1,0 +1,103 @@
+/* （担当：B 小出）確認画面で読む。デザインラボの試作 2026-12-13_claude_full-flow の kit/confirm-sheet.css（2026-12-15 に写した） */
+/* 好みの確認（確定デザイン 2026-12-13）。見本 06-screens/05-confirm/proposals/2026-12-13_chatgpt_confirm/index.html の
+   #sheet まわりの見た目を、試作の名前（cs-）に置きかえて写したもの。値は見本のまま（重なって打ち消される指定は、最後に効く値だけ残した）
+   お皿の絵（--own・--glaze）は kit/confirm-plates.css（build/build_plates.py が作る） */
+
+/* ---- 上の場面：ポムとミルクの丸窓（チャットと同じ部品。確認画面では見本どおりポムを細めに） ---- */
+.cs-page .nb-scene { grid-template-columns: 32% minmax(0, 1fr); padding-bottom: 12px; }
+.cs-page .nb-milk { min-height: 116px; }
+.cs-page .nb-lines .tele { font-size: 16px; }
+
+/* ---- 見出し ---- */
+.cs-form { margin: 0; padding: 0; }
+.cs-title { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px; }
+.cs-title h1 { font-size: 20px; letter-spacing: .1em; margin: 0; color: var(--accent); line-height: 24px; }
+.cs-title span { font-size: 13px; color: var(--muted); }
+.cs-lead { font-size: 14px; line-height: 24px; margin: 0; color: var(--muted); }
+.cs-explain { display: flex; gap: 16px; align-items: center; margin: 7px 0 12px; font-size: 14px; line-height: 24px; font-weight: bold; color: var(--muted); }
+.cs-explain span { display: flex; align-items: center; gap: 6px; }
+.cs-explain i { display: block; width: 32px; height: 21px; border-radius: 50%; background: var(--own) center / 100% 100% no-repeat; box-shadow: 0 3px 5px #553c181c; }
+.cs-explain i.blue { background-image: var(--glaze); }
+
+/* ---- ジャンル1行（白い札） ---- */
+.cs-row { margin: 0 0 14px; padding: 10px 9px 12px; border-radius: 18px; background: #fffdf8; border: 1px solid #ebd9bf; box-shadow: 0 3px 0 #e6d4b8; scroll-margin-bottom: 82px; }
+.cs-head { display: flex; gap: 9px; align-items: center; padding: 0 1px 10px; }
+.cs-head > div { flex: 1; min-width: 0; }
+.cs-head h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 17px; line-height: 23px; margin: 0 0 4px 2px; letter-spacing: 0; color: #4f3828; }
+
+/* お皿：直接回答・本人が変えたものは白地に赤茶の花びら（--own）、推定はたまご色（--glaze） */
+.cs-dish { flex-shrink: 0; display: grid; place-items: center; width: 79px; height: 57px; border-radius: 50%; transform: rotate(-5deg);
+  background: var(--own) center / 100% 100% no-repeat; box-shadow: 0 3px 5px #553c181c; }
+.guess .cs-dish { background-image: var(--glaze); }
+.cs-meal { width: 49px; height: 49px; object-fit: contain; transform: rotate(5deg) translateY(-4px); filter: drop-shadow(0 2px 1px #69452023); }
+
+/* 札：回答から（緑）・推定（たまご色）・✓ 変更済み（回答からと同じ色） */
+.cs-badge { display: inline-block; font-size: 12px; line-height: 20px; padding: 0 7px; background: #e3efe9; color: #275542; border-radius: 5px; font-weight: bold; }
+.guess .cs-badge { background: var(--badge); color: var(--letter); }
+
+/* ポムのひとこと（選んだ評価と同じ顔と文） */
+.cs-voice { display: flex; align-items: center; gap: 9px; }
+.cs-voice p { position: relative; margin: 0; padding: 6px 10px; border-radius: 13px; background: #fbeada; color: #57392b; font-size: 14px; line-height: 19px; font-weight: bold; text-wrap: balance; }
+.cs-voice p::before { content: ""; position: absolute; left: -7px; top: calc(50% - 5px); width: 10px; height: 10px; background: inherit; clip-path: polygon(0 55%, 100% 0, 100% 100%); }
+
+/* 顔の切り抜き：元の絵を 200% にして、左 -50%・上 -57.5% で丸く切る。ひとことの横 40px・選択肢 36px */
+.cs-cut { display: block; flex: none; overflow: hidden; border-radius: 50%; background: #fff; width: 40px; height: 40px; line-height: 0; }
+.cs-pick .cs-cut { width: 36px; height: 36px; }
+.cs-cut > img { display: block; width: 200%; height: 200%; max-width: none; margin: -57.5% 0 0 -50%; border-radius: 0; background: none; object-fit: contain; }
+
+/* 5段階（左から 避けたい → 食べたい） */
+.cs-pick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.cs-pick label { position: relative; margin: 0; }
+.cs-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.cs-pick label span { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; text-align: center;
+  min-height: 86px; padding: 5px 0 4px; font-size: 13px; line-height: 17px; color: #453d33; background: #faf5eb;
+  border: 2px solid transparent; border-radius: 13px; cursor: pointer; }
+.cs-pick input:checked + span { border-color: var(--stamp); background: #ffecdc; font-weight: bold; }
+/* 朱色の ✓ 判子 */
+.cs-pick input:checked + span::after { content: "✓"; position: absolute; right: -1px; top: -3px; display: grid; place-items: center; box-sizing: border-box;
+  width: 18px; height: 18px; font-size: 12px; line-height: 16px; color: #ad3d25; background: #fff; border: 2px solid; border-radius: 50%; }
+.cs-pick input:focus-visible + span { outline: 3px solid #74371e; outline-offset: 2px; }
+@media (max-width: 380px) { .cs-pick label span { font-size: 12px; } .cs-head { gap: 6px; } .cs-voice p { padding: 6px 8px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .cs-pick input:checked + span::after { animation: cs-mark .24s ease-out; }
+  @keyframes cs-mark { from { transform: scale(1.45) rotate(-18deg); opacity: .4; } }
+}
+
+/* ---- そのほかのジャンル（普通）：はじめはたたむ ---- */
+.cs-more summary { display: flex; align-items: center; justify-content: center; min-height: 48px; margin: 10px 0 15px; border-radius: 12px;
+  background: #f7ebd6; color: var(--accent); font-size: 14px; font-weight: bold; cursor: pointer; list-style: none; }
+.cs-more summary::-webkit-details-marker { display: none; }
+.cs-more summary::before { content: "＋"; margin-right: 6px; }
+.cs-more[open] summary::before { content: "−"; }
+.cs-more summary:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.cs-more summary:focus-visible { outline: 3px solid #77351e; outline-offset: 2px; }
+
+/* ---- 送信（画面の下に留める） ---- */
+.cs-notice { margin: 0; text-align: center; color: #9b3020; font-size: 14px; line-height: 24px; font-weight: bold; }
+.cs-notice:empty { display: none; }
+.cs-foot { position: sticky; bottom: 0; z-index: 3; padding: 10px 0; background: linear-gradient(transparent, #fff7e9 25%); }
+.cs-send { width: 100%; margin: 0; box-shadow: 0 4px 12px #73341427; }
+.cs-send[aria-disabled="true"] { opacity: .75; cursor: progress; }
+.cs-back { margin: 0 0 12px; }
+
+/* ---- 送信の場面：注文票がポムへ。成功してから「受付」の判子 ---- */
+.cs-receipt { border: 0; border-radius: 26px; width: min(350px, 92vw); max-height: 92dvh; padding: 18px 18px 16px;
+  background: #fff; color: #4f3828; text-align: center; box-shadow: 0 12px 36px #51331f42; }
+.cs-receipt::backdrop { background: #39241985; }
+.cs-receipt .pomu { display: block; position: relative; width: 166px; height: 192px; margin: 0 auto; }
+.cs-receipt .pomu svg { width: 100%; height: 100%; }
+.cs-receipt .pomu-body-group { animation: none; }
+.cs-receipt .pomu-arm-left, .cs-receipt .pomu-arm-right { display: none; }
+.cs-receiver { transform-origin: 50% 90%; }
+.cs-msg { font-size: 18px; line-height: 26px; font-weight: bold; margin: 6px 0; text-wrap: balance; white-space: pre-line; }
+.cs-ticket { margin: 0 4px 18px; padding: 24px 5px 12px; }
+.cs-ticket strong { display: block; letter-spacing: .16em; color: var(--accent); font-size: 19px; }
+.cs-summary { font-size: 14px; line-height: 24px; }
+.cs-seal { height: 88px; }
+.cs-seal img { visibility: hidden; width: 88px; height: 88px; transform: rotate(-9deg); }
+.cs-receipt.accepted .cs-seal img { visibility: visible; }
+.cs-receipt .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; box-sizing: border-box; }
+.cs-receipt [hidden] { display: none !important; }
+/* 見本の「確認画面に戻る」と同じ、白地に赤茶の枠 */
+.cs-receipt .cs-retry { background: #fffdf8; color: var(--accent); border: 1px solid var(--accent); border-radius: 8px; font-weight: bold; font-size: 16px; }
+.cs-receipt .cs-retry:hover { box-shadow: inset 0 0 0 2px var(--accent); }

@@ -23,7 +23,7 @@
   {#- 続きから答える（Issue #37）：注文票の下の別の form。resume.js が、エラーのときにその欄へ移す #}
   <link rel="stylesheet" href="{{ url_for('static', filename='resume.css') }}">
   <script src="{{ url_for('static', filename='resume.js') }}" defer></script>
-  {# 最寄り駅の候補（ひらがな・漢字の途中から。12/13） #}
+  {#- 最寄り駅の候補（main の station.js をそのまま使う。2026-12-15）：ひらがなでも、打った途中から欄の下に候補が出る #}
   <script src="{{ url_for('static', filename='station.js') }}" defer></script>
 {% endblock %}
 {% block content %}
@@ -50,11 +50,13 @@
 <div class="nb-chat nb-form{% if error %} is-open{% endif %}" data-order-steps data-story data-story-hold>
   <section class="nb-scene" aria-label="ポム">
     <div class="order-stage nb-plate vt-pomu" aria-hidden="true">{{ pomu.pomu("asking" if error else "greeting") }}</div>
+    <span class="float-dish nb-dish" style="--fs:46px; left:-1%; top:-2%; --fr:-8deg; --fd:-1s" aria-hidden="true"><img src="{{ url_for('static', filename='img/scenes/dish-G007.png') }}" alt=""></span>
+    <span class="float-dish nb-dish" style="--fs:50px; left:30%; bottom:2%; --fr:6deg; --fd:-2.4s; --fp:5s" aria-hidden="true"><img src="{{ url_for('static', filename='img/scenes/dish-G013.png') }}" alt=""></span>
     <div class="nb-milk" tabindex="0" role="button" aria-label="ポムのせりふを、すぐに全部出す">
       <b class="nb-tag" aria-hidden="true">ポム</b>
       {#- ポムのせりふ（「！」は使わない）。入力エラーで戻ってきたときは、あいさつを飛ばして注文票の言葉 #}
       <p class="nb-lines"><span class="visually-hidden">ポム：</span>
-        {%- if error %}<span class="tele"><span>名前・最寄り駅・予算を書いてね。</span></span>{% else %}<span class="tele"><span>いらっしゃい。ぼくはポム。</span></span><span class="tele"><span>名前・最寄り駅・予算を書いてね。</span></span>{% endif -%}
+        {%- if error %}<span class="tele"><span>名前・最寄り駅・予算を書いてね。</span></span>{% else %}<span class="tele"><span>いらっしゃい。</span></span><span class="tele"><span>ぼくはこのお店の料理人。</span></span><span class="tele"><span>みんなの好みを聞いて、</span></span><span class="tele"><span>ぴったりのお店を考えるよ。</span></span><span class="tele"><span>まずは注文票を書いてね。</span></span>{% endif -%}
       </p>
     </div>
   </section>
@@ -69,6 +71,7 @@
     <div class="nb-stack">
       {#- 送り先：ふだんは今の URL（?admin= もそのまま）。/resume から戻ってきた画面だけ、回答フォームの URL #}
       <form method="post"{% if from_resume %} action="{{ form_url }}"{% endif %} class="ticket nb-order nb-slip" id="order-form">
+        {#- リボン「注文票」（main と同じ。見出しと宛名は restore.css で出さない。2026-12-15） #}
         <p class="md-ribbon" aria-hidden="true">注文票</p>
         <div class="nb-print"><h2 class="order-title">注文票</h2></div>
         <p class="nb-to">{{ group_name }}<span> 様</span></p>
@@ -80,7 +83,7 @@
       <label for="name" class="label">名前</label>
       {# pattern：空白だけの名前は受け付けない。長さの上限は20文字 #}
       <input type="text" id="name" name="name" class="input"
-             required{% if error and not from_resume and not dup %} autofocus{% endif %}
+             placeholder="例：太田" required{% if error and not from_resume and not dup %} autofocus{% endif %}
              maxlength="20" pattern=".*\S.*"
              data-error-msg="名前を入力してください" data-error-id="name-error">
       <span class="ticket-check" aria-hidden="true">✓</span>
@@ -90,18 +93,17 @@
       <div class="ticket-row">
       <label for="station" class="label">最寄り駅</label>
       {# 打つと駅一覧（Dの駅データ）から候補が出る。一覧にない駅名では送れない。
-         12/13：ひらがなでも候補が出るように、読み（data/station_readings.csv）を data-kana に持たせ、
-         station.js が入力欄の下に候補を出す（JavaScript がないときは、ブラウザの datalist の候補） #}
+         ひらがなでも候補が出るように、読み（app.py が data/station_readings.csv から渡す station_kana）を data-kana に持たせ、
+         station.js が入力欄の下に候補を出す（JavaScript がないときは、ブラウザの datalist の候補。main と同じ） #}
       <input type="text" id="station" name="station" class="input" list="station-list"
-             required autocomplete="off"
-             data-error-msg="{{ station_msg }}" data-error-id="station-error" aria-describedby="station-hint">
+             placeholder="例：新宿" required autocomplete="off"
+             data-error-msg="{{ station_msg }}" data-error-id="station-error">
       <datalist id="station-list">
         {% for s in stations %}
         <option value="{{ s }}" data-kana="{{ station_kana.get(s, '') }}">
         {% endfor %}
       </datalist>
       <span class="ticket-check" aria-hidden="true">✓</span>
-      <p id="station-hint" class="field-hint">東京メトロ・都営地下鉄の駅から選んでね</p>
       <p id="station-error" class="error" hidden></p>
       </div>
 
@@ -121,6 +123,7 @@
 
         <button type="submit" class="btn btn-primary nb-next">次へ</button>
         {# 受付の判子：「次へ」で入力が正しいときだけ押される（notebook.js）。押すまでは置かない #}
+        <img class="ticket-stamp" src="{{ url_for('static', filename='img/scenes/stamp-uketsuke.png') }}" alt="" aria-hidden="true">
       </form>
     </div>
 

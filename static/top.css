@@ -1,3 +1,4 @@
+/* 取り込み元：ota-kai origin/main の static/top.css（A 大森。12/13）。予約票は前の B の見た目にしたので、下の .tp-ticket-old で合わせる（2026-12-15） */
 /* トップ（レストラン Middish）。1：お店の入り口 ⇄ 3：予約票 を、その場で入れ替える（static/top.js）
    担当：A 大森（B の画面を調整。12/13）。予約票の机とベルは、ベルの画面（greeting.js）と同じ大きさ・同じ色 */
 .tp section { display: flex; flex-direction: column; min-height: calc(100svh - 26px); }
@@ -52,3 +53,33 @@ main:has(.tp) { padding: 0 !important; max-width: 480px; }
 .tp-ticket .label { display: block; margin: 4px 0 6px; font-weight: bold; font-size: 14px; }
 .tp-ticket .input { width: 100%; }
 .tp-ticket .tp-btn { margin-top: 14px; }
+
+/* 予約票：前の B の見た目（order.css の .ticket）。机の上に置く（2026-12-15） */
+.tp-counter--seat .tp-ticket-old { text-align: left; margin: 0; }
+.tp-ticket-old .input { width: 100%; }
+.tp-ticket-old .btn { width: 100%; margin-top: 12px; }
+.tp-ticket-old .ticket-pencil { width: 72px; bottom: -18px; }
+
+/* ベルの画面：ラボの最終版（あいさつのベルの画面。greeting.css の #gt-intro・#gt-wood・#gt-chef・#gt-mist）と同じ見た目と動き（2026-12-15）
+   背景の明かり、木目のカウンター、カウンターの後ろで仕込みをするポム（ときどき顔を出す）、湯気 */
+.tp .tp-seat { overflow: hidden; isolation: isolate; background: radial-gradient(ellipse at 50% 42%, #fffff6, #fff3db 80%); }
+.tp-counter--seat {
+  background: repeating-linear-gradient(90deg, #85521811 0 1px, transparent 2px 46px), repeating-radial-gradient(ellipse 6% 170% at 36% 50%, transparent 0 6px, #b87a3112 7px, transparent 8px 11px), linear-gradient(#f1cd96, #ffebc8);
+  border-top: 7px solid #be8651; box-shadow: 0 -3px 0 #f4d09f, 0 -6px 18px #90652e24;
+}
+.tp-cook { position: absolute; width: 318px; left: calc(50% - 159px); bottom: calc(46% - 218px); transform-origin: 50% 48%; animation: tp-prep 6s ease-in-out infinite; pointer-events: none; }
+.tp-cook .pomu { width: 100%; margin: 0; display: block; }
+.tp-cook .pomu svg { width: 100%; height: auto; display: block; }
+.tp-cook .pomu-arm-right { animation-play-state: paused; }
+@keyframes tp-prep { 0%, 100% { transform: translateX(-82px); } 24% { transform: translate(-49px, 14px) rotate(6deg); } 47% { transform: translate(-97px, -10px) rotate(-5deg); } 62%, 71% { transform: translate(-94px, -108px) rotate(-4deg); } 86% { transform: translate(-88px, 3px); } }
+.tp-mist { position: absolute; right: 12%; top: 54%; width: 50px; height: 1px; }
+.tp-mist i { position: absolute; width: 22px; height: 48px; border-radius: 50%; border-left: 4px solid #be8b5266; filter: blur(3px); animation: tp-vapor 3s infinite; opacity: 0; }
+.tp-mist i:nth-child(2) { left: 16px; animation-delay: 1.2s; }
+.tp-mist i:last-child { left: 24px; animation-delay: 2s; }
+@keyframes tp-vapor { 0% { transform: translateY(-12px); } 35% { opacity: .9; } 100% { transform: translate(-8px, -115px) rotate(27deg); opacity: 0; } }
+.tp-seat .tp-back, .tp-seat .tp-title { position: relative; z-index: 2; }
+@media (prefers-reduced-motion: reduce) { .tp-cook, .tp-mist i { animation: none; } }
+
+/* 入り口 → ベルの画面（top.js）：入り口の画面の写しを上に重ね、手前へ倒して消す。下では、カウンターとベルの画面が動いている（2026-12-16） */
+.tp-ghost { position: fixed; z-index: 50; margin: 0; overflow: hidden; pointer-events: none; transform-origin: 50% 100%; background: var(--bg); }
+.tp-ghost section { min-height: 100%; height: 100%; }

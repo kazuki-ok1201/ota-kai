@@ -7,7 +7,7 @@
    色・文字・ボタン・入力欄は style.css のものを使う */
 
 :root {
-  --paper: #fffdf6;          /* 伝票の紙 */
+  --paper: #fff;             /* 伝票の紙（2026-12-15：白にした。紙の質感の画像もなくした） */
   --rule: #efe4d2;           /* 伝票の罫線（入力欄の枠より薄く） */
   --field: #cdb99c;          /* 伝票の記入欄の枠（罫線より濃く、入力できる場所だと分かるように） */
   --stamp: #b7412a;          /* 判子の朱色（飾りの色。白地と約5.6:1） */
@@ -82,12 +82,10 @@ main h1, main h2, .tele, .order-title, .ticket-to, .scene__label { font-family: 
   --line: 24px;
   position: relative; background: var(--paper); border: 0; border-radius: 4px 4px 10px 10px;
   padding: var(--line) 18px var(--line); box-shadow: 0 10px 24px rgba(69, 61, 51, .12), 0 1px 0 var(--border);
-  /* 罫線の下に、紙の質感（512px の画像を 256px で敷き詰める） */
+  /* 白い紙に罫線 */
   background-image:
-    repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--rule) calc(var(--line) - 1px) var(--line)),
-    url(/static/img/scenes/paper-cream.jpg);
-  background-size: auto, 256px 256px;
-  background-position: 0 var(--line), 0 0;
+    repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--rule) calc(var(--line) - 1px) var(--line));
+  background-position: 0 var(--line);
   line-height: var(--line);
 }
 /* 上の辺のミシン目 */
@@ -194,7 +192,7 @@ html:not(.js) .ticket-check, html:not(.js) .ticket-stamp { display: none; }
 .chat-slip {
   position: relative; align-self: flex-end; max-width: 84%; margin: 0;
   padding: 14px 16px 10px; border-radius: 3px 3px 8px 8px;
-  background: var(--paper) url(/static/img/scenes/paper-cream.jpg) 0 0 / 256px 256px;
+  background: var(--paper);
   box-shadow: 0 6px 14px rgba(69, 61, 51, .12), 0 1px 0 var(--border); transform: rotate(-1.2deg);
 }
 .chat-slip::before {
@@ -257,7 +255,7 @@ button.menu-tag:focus-visible { outline: none; }
 /* 送るとき：答える伝票を少し下げ、ポムが考える */
 .chat-scene.is-sending .chat-answer { opacity: .55; transition: opacity .2s ease; }
 
-/* 最寄り駅の候補（station.js。12/13）：入力欄のすぐ下に重ねて出す。タップで決まる */
+/* 最寄り駅の候補（station.js。main から写した 2026-12-15）：入力欄のすぐ下に重ねて出す。タップで決まる */
 .station-suggest {
   position: absolute; z-index: 30; left: 0; right: 0; margin: 4px 0 0; padding: 4px 0; list-style: none;
   background: #fff; border: 2px solid var(--field); border-radius: 10px; box-shadow: 0 8px 20px rgba(69, 61, 51, .14);
@@ -269,4 +267,3 @@ button.menu-tag:focus-visible { outline: none; }
 .station-suggest li:hover, .station-suggest li[aria-selected="true"] { background: var(--accent-light, #fbeee6); }
 .station-suggest__name { font-weight: bold; color: var(--text); }
 .station-suggest__kana { font-size: 12px; color: var(--muted, #8a7a68); }
-.ticket .field-hint { margin: 2px 0 0; font-size: 12px; line-height: 1.4; }

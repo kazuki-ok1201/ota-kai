@@ -1,69 +1,149 @@
 {% extends "base.html" %}
-{% block title %}結果｜Middish{% endblock %}
 {% import "_pomu.html" as pomu %}
+{#- 結果画面（ラボの最終版＝確定デザイン「お品書き型 A」2026-12-13。2026-12-15 本人の決定で、作業場所の結果画面にした）
+    元：デザインラボ 07-prototypes/interactions/2026-12-13_claude_full-flow/templates/result.html（見本 06-screens/08-result/approved/2026-12-13_chatgpt_result-A/）
+    試作は1枚の HTML なので、base.html を使う形に書き直した。見た目と動きは static/result-menu.css・result-menu.js（試作の kit から写した）
+    - app.py から今渡っている値（main と同じ。app.py は変えない）：station、times [{name, minutes}]、genres [{name, votes, reason, shops}]、note（文字のリスト）
+      shops は [{name, url, distance_m, budget, photo, reason}]（駅に近い順）
+    - A・E への提案の値（渡っていなくても動く）：error（検索できなかったとき）、shops の rank（おすすめ順の順位）
+    - 皿の写真：そのジャンルの推薦1位（rank がいちばん小さい店）の写真。rank がない・写真がないときは共通の皿（ほかの店の写真は使わない。
+      2026-12-13 の決定を 2026-12-15 に本人が確かめた。今の app.py は rank を渡さないので、共通の皿になる）
+    - 検索できなかったとき：error がなければ、note の先頭が「お店を検索できませんでした：」かで見分ける（今の app.py は note の文にだけ入れている）
+    - 店の詳しい情報：今のデータにある項目（写真・店名・アクセス・予算・掲載ページ・選んだ理由）だけを出す
+    - 投票の内訳（votes）とジャンルの理由は出さない。予算は左の数字を100円単位で切り捨てる（2026-12-13 本人の決定）
+    - 駅名の前の「集合駅」の文字は出さず、駅名は黒（2026-12-15 本人の決定。12/9 のデザイン案の「集合駅の語も残す」を変える） -#}
+{%- macro plate_photo(s, cls) -%}
+  {%- if s and s.photo %}<img class="{{ cls }}" src="{{ s.photo }}" alt="" decoding="async" data-photo>
+  {%- else %}<span class="{{ cls }} rs-blank" aria-hidden="true"></span>{% endif -%}
+{%- endmacro -%}
+{#- 予算の左の数字を100円単位で切り捨てる（「2001～3000円」→「2000～3000円」、「30001円～」→「30000円～」、「～500円」はそのまま） -#}
+{%- macro budget_text(b) -%}
+  {%- set parts = b.split("～") -%}
+  {%- set yen = parts[0].endswith("円") -%}
+  {%- set left = parts[0][:-1] if yen else parts[0] -%}
+  {%- if parts | length == 2 and left.isdigit() -%}{{ (left | int) // 100 * 100 }}{{ "円" if yen else "" }}～{{ parts[1] }}
+  {%- else %}{{ b }}{% endif -%}
+{%- endmacro -%}
+{%- set closed = station != "まだ締め切られていません" -%}
+{%- if error is not defined %}{% set error = (note and note is not string and note[0].startswith("お店を検索できませんでした")) %}{% endif -%}
+{% block title %}結果｜Middish{% endblock %}
+{% block main_class %} rs-page{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='result-menu.css') }}">
+  <script src="{{ url_for('static', filename='result-menu.js') }}" defer></script>
+{% endblock %}
 {% block content %}
-{# 集合駅は「食卓を置く場所」として見せる（デザイン案の決定、12/9）。「集合駅」の語も残して、何の情報かを分かるようにする #}
-<section class="station-banner center">
-  {# 推薦の完成：メニューを差し出して小さく跳ねるポム（キャラ＿ポム.md の「推薦完了」） #}
-  {{ pomu.pomu("served", "result-chara") }}
-  <h1 class="station">{{ station }}</h1>
-  <ul class="time-list">
-    {% for t in times %}
-    <li><span>{{ t.name }}</span><span>{{ t.minutes }}分</span></li>
-    {% endfor %}
-  </ul>
-</section>
-
-{% set level_names = {"2": "食べたい", "1": "やや食べたい", "0": "普通", "-1": "やや避けたい", "-2": "避けたい"} %}
-
-{% if genres %}<h2 class="section-title menu-title">みんなの献立</h2>{% endif %}
-
-{% for g in genres %}
-{# 1位は「いちおし」として大きく見せる #}
-<section class="genre{% if loop.first %} is-top{% endif %}">
-  {% if loop.first %}<p class="top-label">いちおし</p>{% endif %}
-  <h2><span class="rank">{{ loop.index }}位</span>{{ g.name }}</h2>
-
-  <p class="votes">
-    {% for key in ["2", "1", "0", "-1", "-2"] %}
-      {# 票のキーは、データベースから読むと "2"（文字）、計算直後だと 2（数）になりうるので両方を見る #}
-      {% set n = (g.votes or {}).get(key) or (g.votes or {}).get(key | int) %}
-      {% if n %}<span>{{ level_names[key] }} {{ n }}人</span>{% endif %}
-    {% endfor %}
-  </p>
-  {% if g.reason %}<p class="reason">{{ g.reason }}</p>{% endif %}
-
-  {% for s in g.shops %}
-  <a href="{{ s.url }}" target="_blank" rel="noopener" class="shop card">
-    {# ネットが切れていて写真が読み込めないときは、写真の枠ごと消す #}
-    {% if s.photo %}<img src="{{ s.photo }}" alt="{{ s.name }}の写真" class="shop-photo" onerror="this.remove()">{% endif %}
-    <div class="shop-body">
-      <p class="shop-name">{{ s.name }}</p>
-      <p class="muted">駅から{{ s.distance_m | float | round | int }}m・{{ s.budget }}</p>
-      {% if s.reason %}<p class="reason">{{ s.reason }}</p>{% endif %}
+    {#- ポムとせりふ（ポムは _pomu.html の「推薦完了」：メニューを持って跳ねる） #}
+    <div class="rs-head">
+      {{ pomu.pomu("served", "rs-chara") }}
+      <p class="rs-say">
+        {%- if not closed %}まだ締め切られて<br>いないよ。
+        {%- elif genres %}みんなの食卓を<br>用意したよ。
+        {%- elif error %}ごめんね。<br>お店を<br>調べられなかったよ。
+        {%- else %}ごめんね。<br>このあたりでは<br>見つからなかったよ。{% endif -%}
+      </p>
     </div>
-  </a>
-  {% else %}
-  {# 0件の文言は、ポムの口調でやわらかく（12/10） #}
-  <p class="card muted">このジャンルは、近くにお店が少ないみたい…</p>
-  {% endfor %}
-</section>
-{% else %}
-<p class="card muted">このあたり、お店が少ないみたい…。ごめんね。</p>
-{% endfor %}
 
-{% if note %}
-<section class="note">
-  {% if note is string %}
-  <p>{{ note }}</p>
-  {% else %}
-  {% for n in note %}<p>{{ n }}</p>{% endfor %}
-  {% endif %}
-</section>
-{% endif %}
+    {#- 集合駅と、各参加者の所要時間（人数は決めない） #}
+    <section class="rs-station" aria-label="集合駅">
+      {%- if closed %}
+      {#- 2026-12-15 本人の決定：駅名の前の「集合駅」の文字は出さない（駅名は黒。result-menu.css） #}
+      <h1><span class="rs-station-name">{{ station }}</span><small>駅</small></h1>
+      {%- else %}
+      <h1 class="rs-station-wait">{{ station }}</h1>
+      {%- endif %}
+      {%- if times %}
+      <ul class="rs-times" style="--n: {{ [times | length, 4] | min }}">
+        {%- for t in times %}
+        <li><span>{{ t.name }}</span><b>{{ t.minutes }}分</b></li>
+        {%- endfor %}
+      </ul>
+      {%- endif %}
+    </section>
 
-{# 店の写真はホットペッパーの画像なので、画像提供のクレジットを出す（ご利用案内で義務。Issue #15）。
-   「Powered by ホットペッパーグルメ Webサービス」は、全画面の下（base.html）に出している
-   https://webservice.recruit.co.jp/doc/hotpepper/guideline.html #}
-<p class="credit">【画像提供：ホットペッパー グルメ】</p>
+
+    {%- if genres %}
+    <section class="rs-menu" aria-labelledby="rs-menu-title">
+      <h2 id="rs-menu-title" class="rs-menu-title">みんなの献立</h2>
+      {#- ジャンル：順位順。はじめは1位を選ぶ。「1位 いちおし」は選びなおしても1位に残る #}
+      <div class="rs-pick" data-index="0" data-count="{{ genres | length }}" role="group" aria-label="ジャンルを選ぶ">
+        {%- for g in genres %}
+        {%- set ranked = g.shops | selectattr("rank", "defined") | list %}
+        {%- set top = (g.shops | sort(attribute="rank") | first) if g.shops and ranked | length == g.shops | length else none %}
+        <button type="button" class="rs-genre" aria-pressed="{{ 'true' if loop.first else 'false' }}" aria-controls="rs-shops-{{ loop.index }}">
+          {%- if loop.first %}<span class="rs-ribbon"><em>1位</em>いちおし</span>
+          {%- else %}<small>{{ loop.index }}位</small>{% endif -%}
+          <i class="rs-dish" aria-hidden="true">{{ plate_photo(top, "rs-dish-photo") }}</i>
+          <span class="rs-genre-name">{{ g.name }}</span>
+        </button>
+        {%- endfor %}
+      </div>
+
+      {#- 店：駅に近い順（データの順のまま）。JavaScript があれば、選んだジャンルだけを見せる #}
+      <div class="rs-lists">
+        {%- for g in genres %}
+        {%- set gi = loop.index %}
+        <article class="rs-shops" id="rs-shops-{{ gi }}"{% if not loop.first %} data-hidden{% endif %} aria-labelledby="rs-shops-title-{{ gi }}">
+          <div class="rs-shophead">
+            <h3 id="rs-shops-title-{{ gi }}">{{ g.name }}の候補</h3>
+            <button type="button" class="rs-view" aria-pressed="false">写真を大きく</button>
+          </div>
+          {#- ジャンルの推薦理由（「4人中3人が…」「避けたい」の人数）。2026-12-13 本人の決定で出す #}
+          <div class="rs-stores">
+            {%- for s in g.shops %}
+            <button type="button" class="rs-row" aria-haspopup="dialog" aria-controls="rs-detail" data-detail="rs-d-{{ gi }}-{{ loop.index }}">
+              {{ plate_photo(s, "rs-photo") }}
+              <span class="rs-copy">
+                <strong>{{ s.name }}</strong>
+                <small><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M12 22S4 14 4 9a8 8 0 0116 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="3"/></svg>駅から <b>{{ s.distance_m | float | round | int }}m</b></small>
+                {%- if s.budget %}
+                <small><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 6l4 6 4-6M8 12h8M8 15h8M12 12v6"/></svg><span class="visually-hidden">予算 </span>{{ budget_text(s.budget) }}</small>
+                {%- endif %}
+              </span>
+            </button>
+            {#- 「本日のお品書き」の中身（JavaScript が手前の窓に写す）。JavaScript なしでは、ここに掲載ページへのリンクだけを出す #}
+            <template id="rs-d-{{ gi }}-{{ loop.index }}">
+              <header class="rs-detail-head">本日のお品書き</header>
+              {%- if s.photo %}<img class="rs-detail-photo" src="{{ s.photo }}" alt="{{ s.name }}の写真" decoding="async" data-photo>
+              {%- else %}<span class="rs-detail-photo rs-blank" aria-hidden="true"></span>{% endif %}
+              <h2 id="rs-detail-title">{{ s.name }}</h2>
+              <section class="rs-info">
+                <dl>
+                  <div><dt>アクセス</dt><dd>{{ station }}駅から {{ s.distance_m | float | round | int }}m</dd></div>
+                  {%- if s.budget %}<div><dt>予算</dt><dd>{{ budget_text(s.budget) }}</dd></div>{% endif %}
+                  {#- 店の推薦理由（選んだ範囲とおすすめ順の順位）。2026-12-13 本人の決定で出す #}
+                  {%- if s.reason %}<div><dt>選んだ理由</dt><dd>{{ s.reason }}</dd></div>{% endif %}
+                </dl>
+                {%- if s.url %}<a class="rs-go" href="{{ s.url }}" target="_blank" rel="noopener">ホットペッパーで見る<span aria-hidden="true">　↗</span><span class="visually-hidden">（新しいタブで開きます）</span></a>{% endif %}
+              </section>
+            </template>
+            {%- if s.url %}<noscript><a class="rs-nojs-link" href="{{ s.url }}" target="_blank" rel="noopener">{{ s.name }}をホットペッパーで見る</a></noscript>{% endif %}
+            {%- else %}
+            <p class="rs-none">このジャンルは、近くにお店が少ないみたい。</p>
+            {%- endfor %}
+          </div>
+        </article>
+        {%- endfor %}
+      </div>
+    </section>
+    {%- elif closed and not error %}
+    {#- 検索できなかったときは出さない（理由は下の注意書きの「お店を検索できませんでした：…」に出る） #}
+    <p class="rs-empty">このあたりでは、お店が見つからなかったよ。</p>
+    {%- endif %}
+
+    {%- if note %}
+    <section class="rs-note">
+      {%- if note is string %}<p>{{ note }}</p>
+      {%- else %}{% for n in note %}<p>{{ n }}</p>{% endfor %}{% endif %}
+    </section>
+    {%- endif %}
+    {#- 店の写真はホットペッパーの画像なので、画像提供のクレジットを出す（今のアプリと同じ。Issue #15） #}
+    {%- if genres %}<p class="credit">【画像提供：ホットペッパー グルメ】</p>{% endif %}
+
+  {#- 店の「本日のお品書き」：背景を暗くして手前に開く。「一覧に戻る」か Esc でとじる #}
+  <dialog class="rs-dialog" id="rs-detail" aria-labelledby="rs-detail-title">
+    <div class="rs-detail"></div>
+    <button type="button" class="rs-close">一覧に戻る</button>
+  </dialog>
+
 {% endblock %}

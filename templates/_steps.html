@@ -1,6 +1,7 @@
 {# 回答の進み具合（回答フォーム・チャット・確認・完了の上に出す）。
    使い方：steps(今の段階の番号 1〜4) #}
 {% macro steps(current) %}
+{#- 1つ目は「受付」（main と同じ。2026-12-15 本人の決定） #}
 {% set names = ["受付", "注文", "確認", "完了"] %}
 <ol class="steps" aria-label="回答の進み具合">
   {% for name in names %}
