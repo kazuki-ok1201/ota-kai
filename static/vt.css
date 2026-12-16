@@ -96,7 +96,8 @@ html.nb-vt-names .nb-tear { view-transition-name: nb-tear; }
     animation: vt-fade-out var(--vt-exit) ease both;
   }
 }
-}
+
+/* 2026-12-16 確かめ：ここに余分な「}」があり、すぐ下の vt-fade-out がブラウザに捨てられていた（前の画面・ポム・吹き出し・伝票が薄くならずに残り、二重に見えた） */
 @keyframes vt-fade-out { to { opacity: 0; } }
 @keyframes vt-cut-out { 0%, 28% { opacity: 1; } 29%, 100% { opacity: 0; } }
 @keyframes vt-cut-in { 0%, 28% { opacity: 0; } 29%, 100% { opacity: 1; } }
