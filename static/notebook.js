@@ -61,6 +61,14 @@
   // ---- ちぎって渡す（チャットと注文票で共通）----
   // 伝票の上の2行（見出しと、答え・宛名）を、ミシン目からちぎってポムの手へ渡す。伝票全体は薄くも小さくもしない
   // inner：ちぎる紙の中身（HTML）。done：渡し終えたら呼ぶ
+  // 送る前の待ち時間（ちぎる・渡す）は、ページを離れたら取り消す。戻るボタンで戻ってきたあとに、
+  // 止まっていた待ち時間の続きで勝手に送り直さないように（2026-12-16。ChatGPT の確かめ Middish-QA.md の1）
+  const pending = new Set();
+  function later(fn, ms) {
+    const id = setTimeout(() => { pending.delete(id); fn(); }, ms);
+    pending.add(id);
+  }
+  window.addEventListener('pagehide', () => { pending.forEach(clearTimeout); pending.clear(); });
   function tearOff(form, plate, inner, done) {
     const r = form.getBoundingClientRect();
     const tear = document.createElement('div');
@@ -81,7 +89,7 @@
       { transform: `translate(${dx}px,${dy}px) rotate(-5deg) scale(${k})` },
     ], { duration: T.tear + T.fly, easing: 'cubic-bezier(.45,0,.3,1)', fill: 'forwards' });
     // 紙は、ページが替わるまでポムの手の中に残す（次のページで、同じ紙を抱えている）
-    setTimeout(done, T.tear + T.fly);
+    later(done, T.tear + T.fly);
     return tear;
   }
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -288,7 +296,8 @@
     // 戻るボタンでこのページに戻ったとき（bfcache）、送る前の状態に戻す
     window.addEventListener('pageshow', (e) => {
       if (!e.persisted) return;
-      sending = false;
+      sending = released = false;
+      P.stop();
       form.inert = false;
       chat.classList.remove('is-sending');
       document.querySelectorAll('.nb-tear').forEach((s) => s.remove());
@@ -360,8 +369,8 @@
       e.stopImmediatePropagation();
       box.classList.add('is-sending');
       const sub = e.submitter;
-      setTimeout(() => P.act('asking', 'reach'), 200);
-      setTimeout(() => {
+      later(() => P.act('asking', 'reach'), 200);
+      later(() => {
         tearOff(form, plate, `<div class="nb-print"><p class="order-title">注文票</p></div>${toHTML}${stampHTML}`, () => {
           document.documentElement.classList.add('nb-vt-names'); // チャットへ移るとき、ポム・丸窓・伝票をその場に置いたままにする（vt.css）
           try { sessionStorage.setItem(HANDED, String(Date.now())); } catch (err) { /* 使えないときは、ふつうの顔で迎える */ }
@@ -371,13 +380,16 @@
         // ちぎった下は、チャットの1枚目の伝票
         form.classList.remove('is-stamped');
         print.innerHTML = '<h2 class="order-title">本日のご注文</h2><span class="nb-num">No. 01</span>';
-        to.outerHTML = '<p class="nb-note nb-to"><span>ご注文をどうぞ</span></p>';
+        // 宛名は、そのときの要素を探し直す（戻るボタンで戻って2回目に渡すとき、前の要素はもうページにない）
+        const toNow = form.querySelector('.nb-to');
+        if (toNow) toNow.outerHTML = '<p class="nb-note nb-to"><span>ご注文をどうぞ</span></p>';
       }, 380);
     }, true);
     // 戻るボタンでこのページに戻ったとき（bfcache）、送る前の注文票に戻す
     window.addEventListener('pageshow', (e) => {
       if (!e.persisted) return;
       stamped = released = false;
+      P.stop();
       document.documentElement.classList.remove('nb-vt-names');
       box.classList.remove('is-sending');
       form.classList.remove('is-stamped');

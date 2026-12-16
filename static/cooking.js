@@ -39,9 +39,16 @@
   // 送っているあいだは、Esc で閉じない
   box.addEventListener('cancel', (e) => e.preventDefault());
 
+  // できあがりのあとの移動（結果画面へ）は、ページを離れたら取り消す。戻るボタンで戻ってきたあとに、
+  // 止まっていた古い移動が勝手に動かないように（2026-12-16。ChatGPT の確かめ Middish-QA-2.md の4）。戻ったあとは table.js が確かめ直す
+  let next = 0;
+  const cancelNext = () => { clearTimeout(next); next = 0; };
+  window.addEventListener('pagehide', cancelNext);
+
   window.GochiCooking = {
     // 調理を始める（幹事が締め切りを送ったとき）
     start() {
+      cancelNext();
       cancelAnimationFrame(frame);
       finish = Infinity;
       one('[data-line]').textContent = LINE;
@@ -57,10 +64,11 @@
       cancelAnimationFrame(frame);
       finish = performance.now() - origin;
       draw(performance.now());
-      setTimeout(then, reduced() ? 600 : 1100);
+      next = setTimeout(then, reduced() ? 600 : 1100);
     },
     // うまくいかなかった：重ねたものを閉じる（知らせ方は table.js が決める）
     stop() {
+      cancelNext();
       cancelAnimationFrame(frame);
       if (typeof box.close === 'function' && box.open) box.close(); else box.removeAttribute('open');
     },

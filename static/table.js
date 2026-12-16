@@ -105,13 +105,19 @@
   const EVERY = 5000;
   let wait = EVERY, timer = null, leaving = false, sending = false;
   const net = $('[data-net]');
+  // round：ページを離れるたびに進める。離れる前に始めた問い合わせ・締め切りの返事は、戻ったあとの画面に反映しない（2026-12-16）
+  // seq：問い合わせが重なったとき（画面に戻った・タイマー）、最後のものだけを使う（次の予約が二重にならないように）
+  let round = 0, seq = 0;
   async function poll() {
     clearTimeout(timer);
-    if (leaving || !page.dataset.statusUrl) return; // B_preview（status_url なし）は見に行かない
+    if (leaving || sending || !page.dataset.statusUrl) return; // B_preview（status_url なし）は見に行かない。締め切りの送信中は、送信のほうが結果へ進める
+    const mine = round, token = ++seq;
+    const stale = () => mine !== round || token !== seq || leaving || sending;
     try {
       const res = await fetch(page.dataset.statusUrl, { cache: 'no-store', headers: HEADERS });
       if (!res.ok) throw new Error(res.status);
       const s = await res.json();
+      if (stale()) return;
       net.hidden = true;
       wait = EVERY;
       if (s.closed) return finished();
@@ -126,6 +132,7 @@
         }
       }
     } catch (e) {
+      if (stale()) return;
       net.textContent = '通信がうまくいかないよ。つながりしだい、また確かめるね。';
       net.hidden = false;
       wait = Math.min(wait * 2, 30000);
@@ -140,6 +147,17 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
   timer = setTimeout(poll, wait);
+
+  // 戻るボタンで戻ってきたとき（bfcache）（2026-12-16。ChatGPT の確かめ Middish-QA-2.md の4）
+  // - 締め切りの途中・結果へ移る途中だった：同じ URL を GET で読み直し、サーバーの今の状態の画面を出す（締め切られていれば結果へ。POST はくり返さない）
+  // - そうでなければ：締め切りの確かめの窓を閉じ、すぐに状況を確かめ直す（止まっていた見に行く予約は、離れるときに消した）
+  window.addEventListener('pagehide', () => { round++; clearTimeout(timer); });
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    if (leaving || sending) { location.replace(location.href); return; }
+    if (dialog && dialog.open) dialog.close();
+    poll();
+  });
 
   // ---- 参加者：「結果を見る」は、締め切り前なら案内だけ ----
   const resultBtn = $('[data-result-btn]');
@@ -191,6 +209,7 @@
     confirmBtn.addEventListener('click', async () => {
       if (sending) return; // 二重送信を防ぐ
       sending = true;
+      const mine = round;
       confirmBtn.disabled = cancelBtn.disabled = true;
       $('[data-close]').disabled = true;
       confirmBtn.setAttribute('aria-busy', 'true');
@@ -201,6 +220,7 @@
       try {
         // app.py の close() は、結果まで作ってから結果画面へ移す（リダイレクト）。fetch はその行き先まで読む
         const res = await fetch(closeForm.action, { method: 'POST', headers: { Accept: 'text/html', 'ngrok-skip-browser-warning': '1' } });
+        if (mine !== round) return; // 離れているあいだに返ってきた：戻ったときに読み直す（上の pageshow）
         if (!res.ok) throw Object.assign(new Error(res.status), { server: true });
         leaving = true;
         if (!res.redirected) { closeForm.submit(); return; } // B_preview：送った値を見せる画面
@@ -208,9 +228,11 @@
         if (!/\/result$/.test(new URL(res.url).pathname)) { location.replace(res.url); return; }
         if (C) {
           await later(Math.max(0, C.minimum - (performance.now() - since)));
+          if (mine !== round) return;
           C.ready(() => location.replace(res.url));
         } else location.replace(res.url);
       } catch (e) {
+        if (mine !== round) return;
         if (C) C.stop();
         sending = false;
         confirmBtn.disabled = cancelBtn.disabled = false;

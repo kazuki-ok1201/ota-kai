@@ -80,6 +80,6 @@ main:has(.tp) { padding: 0 !important; max-width: 480px; }
 .tp-seat .tp-back, .tp-seat .tp-title { position: relative; z-index: 2; }
 @media (prefers-reduced-motion: reduce) { .tp-cook, .tp-mist i { animation: none; } }
 
-/* 入り口 → ベルの画面（top.js）：入り口の画面の写しを上に重ね、手前へ倒して消す。下では、カウンターとベルの画面が動いている（2026-12-16） */
-.tp-ghost { position: fixed; z-index: 50; margin: 0; overflow: hidden; pointer-events: none; transform-origin: 50% 100%; background: var(--bg); }
-.tp-ghost section { min-height: 100%; height: 100%; }
+/* ベル本体からも作成できる（top.js が押せるようにしたとき。2026-12-16）。キーボードで選んだときは枠を出す */
+.tp-bell.is-button { cursor: pointer; border-radius: 18px; -webkit-tap-highlight-color: transparent; }
+.tp-bell.is-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }

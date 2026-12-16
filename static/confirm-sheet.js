@@ -113,6 +113,24 @@
   });
   retry.addEventListener('click', () => dlg.close());
 
+  // 戻るボタンでこの画面に戻ったとき（bfcache）：受け付けの窓を閉じて、送る前に戻す（2026-12-16。ChatGPT の確かめ Middish-QA-2.md の3）
+  // 窓が開いたままだと、完了画面へ進むほかに何もできなくなるため。選んだ値はそのまま。
+  // 受け付けたあとなら、そう書いておく。もう一度送ると、回答の直しになる（完了画面の「自分の回答を直す」と同じ画面・同じ送り先）
+  let round = 0; // ページを離れる前に始めた送信の返事は、戻ったあとの画面に反映しない
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    round++;
+    const accepted = state === 'done';
+    state = 'idle';
+    if (dlg.open) dlg.close();
+    dlg.classList.remove('accepted');
+    delete form.dataset.submitted;
+    form.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    send.removeAttribute('aria-disabled');
+    send.textContent = SEND_LABEL;
+    notice.textContent = accepted ? 'この回答は受け付けました。変えるときは、選び直してもう一度送ってください。' : '';
+  });
+
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
   form.addEventListener('submit', (e) => {
@@ -132,10 +150,12 @@
     move(receiver, [{ transform: 'none' }, { transform: 'translateY(6px) rotate(2deg)' }, { transform: 'none' }], 440, 210);
 
     // 本当に送る（送り先はフォームと同じ）。成功＝サーバーが完了画面へ進めたとき
+    const mine = round;
     const request = fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
       .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.url; });
     const minimum = wait(calm() ? 0 : 620); // 注文票が渡りきるまでは、判子を押さない
     Promise.all([request, minimum]).then(([url]) => {
+      if (mine !== round) return;
       state = 'done';
       next.href = url;
       next.hidden = false;
@@ -146,6 +166,7 @@
       move(ticket, [{ transform: 'none' }, { transform: 'translateY(3px)' }, { transform: 'none' }], 180, 160);
       next.focus({ preventScroll: true });
     }, () => minimum.then(() => {
+      if (mine !== round) return;
       state = 'failed';
       msg.textContent = 'うまく届かなかったよ。\nもう一度送ってね。';
       retry.hidden = false;
