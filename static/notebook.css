@@ -160,6 +160,9 @@
 }
 .nb-link:disabled { color: var(--muted); text-decoration: none; cursor: default; }
 .nb-order :focus-visible, .nb-milk:focus-visible { outline: 3px solid #77351e; outline-offset: 2px; }
+/* 注文票を開いたとき、キーボードの人は注文票そのものに移る（notebook.js。2026-12-17）。印は欄と同じ。押して開いたときは出ない */
+.nb-order[tabindex="-1"]:focus { outline: none; }
+.nb-order[tabindex="-1"]:focus-visible { outline: 3px solid #77351e; outline-offset: -3px; } /* 伝票の中だけスクロールする枠（案 c）で切れないように、内側に描く */
 
 /* お品書き */
 .nb-menu { margin: var(--line) 0 0; }

@@ -120,12 +120,14 @@
     milk.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); });
 
     // ---- 丸窓の言葉を、一時的に差し替える（お品書きを「なんでもいい」で開いたとき） ----
-    const original = lines.innerHTML;
+    let original = null; // 差し替える直前の言葉（打ち込みを済ませて、全部出た形で取っておく）
     function say(texts) {
+      if (lines.storyFinish) lines.storyFinish();
+      if (original === null) original = lines.innerHTML;
       lines.innerHTML = '<span class="visually-hidden">ポム：</span>' + texts.map((t) => `<span class="tele"><span>${t}</span></span>`).join('');
       lines.classList.remove('is-telling');
     }
-    function unsay() { if (lines.innerHTML !== original) lines.innerHTML = original; }
+    function unsay() { if (original !== null && lines.innerHTML !== original) lines.innerHTML = original; }
 
     if (!form) return;
     const area = form.querySelector('textarea[data-chat-text]');
@@ -332,8 +334,10 @@
         lines.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
         answer.animate([{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.2,.7,.3,1)' });
       }
-      const first = form.querySelector('input:not([type=hidden])');
-      if (first) first.focus({ preventScroll: true });
+      // 名前の欄には自動で移らない（2026-12-17 本人の決定・C案）。スマホで勝手にキーボードが開かないように、欄を押してから書きはじめる。
+      // キーボードで操作している人のために、押したボタン（開くと消える）のかわりに注文票そのものへ移る。次の Tab で名前の欄に入る
+      form.tabIndex = -1;
+      form.focus({ preventScroll: true });
     }, true);
 
     // 書き終えた欄に ✓ の判子。書いているあいだ、ポムは耳をすます

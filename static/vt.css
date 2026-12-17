@@ -63,12 +63,16 @@ html[data-vt="calm"] {
 :is(html[data-vt="calm"], html.nb-vt-names) .nb-milk { view-transition-name: nb-milk; }
 :is(html[data-vt="calm"], html.nb-vt-names) .nb-stack { view-transition-name: nb-stack; }
 :is(html[data-vt="calm"], html.nb-vt-names) .nb-book-open { view-transition-name: nb-book-open; }
-html.nb-vt-names .nb-tear { view-transition-name: nb-tear; }
+/* ちぎった紙：いつも別の名前で写す（2026-12-17 指示書の確かめ）。名前がないと、紙は画面全体の写しに入り、
+   その上に重なるポムの写しの下に隠れて、切り替えの始まりでポムの手元が空になった（チャット → 好みの確認） */
+.nb-tear { view-transition-name: nb-tear; }
 
 @media (prefers-reduced-motion: no-preference) {
   /* calm：前の画面と次の画面を、同じ時間で重ねて入れ替える（滑らせない。同じところは濃さが変わらない） */
-  html[data-vt="calm"]::view-transition-old(root) { animation: vt-fade-out var(--vt-enter) ease both; }
-  html[data-vt="calm"]::view-transition-new(root) { animation: vt-fade-in var(--vt-enter) ease both; }
+  /* 画面全体（名前のない部分：前の質問・選択肢・送るボタン・「ひとつ前の質問へ」など）は、重ねずに一瞬で入れ替える（2026-12-17 指示書の確かめ）。
+     前は 0.26 秒の重ね替えで、チャット → 好みの確認のとき、前の伝票の選択肢と次の画面の札が、0.1 秒ほど重なって見えた */
+  html[data-vt="calm"]::view-transition-old(root) { animation: none; opacity: 0; }
+  html[data-vt="calm"]::view-transition-new(root) { animation: none; opacity: 1; }
   /* 置いたままのもの：位置と大きさは 0.42 秒でなめらかに合わせ、中身は重ねて入れ替える */
   html[data-vt="calm"]::view-transition-group(pomu),
   html[data-vt="calm"]::view-transition-group(nb-steps),
@@ -91,11 +95,12 @@ html.nb-vt-names .nb-tear { view-transition-name: nb-tear; }
   html[data-vt="calm"]::view-transition-old(nb-steps), html[data-vt="calm"]::view-transition-old(nb-book-open) { animation: none; opacity: 0; }
   html[data-vt="calm"]::view-transition-new(nb-stack), html[data-vt="calm"]::view-transition-new(nb-milk),
   html[data-vt="calm"]::view-transition-new(nb-steps), html[data-vt="calm"]::view-transition-new(nb-book-open) { animation: none; opacity: 1; }
-  /* 片方の画面にしかないときは、一瞬で消さずに、画面といっしょに薄くする */
+  /* 片方の画面にしかないとき（チャットの伝票 → 好みの確認など）も、画面全体と同じく一瞬で入れ替える（2026-12-17 指示書の確かめ。
+     前は 0.16 秒かけて薄くしていたので、前の質問と選択肢が、次の画面の上に残って見えた） */
   html[data-vt="calm"]::view-transition-old(nb-stack):only-child, html[data-vt="calm"]::view-transition-old(nb-milk):only-child,
-  html[data-vt="calm"]::view-transition-old(nb-steps):only-child, html[data-vt="calm"]::view-transition-old(nb-book-open):only-child { opacity: 1; animation: vt-fade-out var(--vt-exit) ease both; }
+  html[data-vt="calm"]::view-transition-old(nb-steps):only-child, html[data-vt="calm"]::view-transition-old(nb-book-open):only-child { animation: none; opacity: 0; }
   html[data-vt="calm"]::view-transition-new(nb-stack):only-child, html[data-vt="calm"]::view-transition-new(nb-milk):only-child,
-  html[data-vt="calm"]::view-transition-new(nb-steps):only-child, html[data-vt="calm"]::view-transition-new(nb-book-open):only-child { animation: vt-fade-in var(--vt-enter) ease both; }
+  html[data-vt="calm"]::view-transition-new(nb-steps):only-child, html[data-vt="calm"]::view-transition-new(nb-book-open):only-child { animation: none; opacity: 1; }
   /* ポムの表情は重ねず、一瞬で切り替える（重ねると、腕が二重に見えるため）。
      0.12 秒のところで、前の姿（手を伸ばす）と、ちぎって渡した紙が消え、次の姿（紙を抱える）が出る */
   html[data-vt="calm"]::view-transition-old(pomu), html[data-vt="calm"]::view-transition-old(nb-tear) { animation: vt-cut-out 420ms both; }

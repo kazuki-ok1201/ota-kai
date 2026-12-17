@@ -73,6 +73,7 @@
     }
     scope.addEventListener('click', onSkip, true);
     document.addEventListener('keydown', onSkip, true);
+    box.storyFinish = finish; // 言葉を差し替える前に、残りを全部出す（notebook.js の say）
     revealDone.then(() => { if (!done) timer = setTimeout(next, 200); });
   }
 

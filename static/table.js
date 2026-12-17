@@ -101,6 +101,18 @@
   const remember = () => { if (!page.dataset.statusUrl) return; try { sessionStorage.setItem(KEY, JSON.stringify(members)); } catch (e) { /* 使えないときは覚えない */ } };
   remember();
 
+  // 幹事：締め切りを送った印（このタブの sessionStorage。会ごと。2026-12-17 本人の決定）
+  // 戻る・進む・読み込み直しで、締め切りの途中のページが新しく読まれても、もう一度押せないようにし、終わったかを確かめる。
+  // サーバーの締め切りは、お店を探し終えてから結果へ移す（1回 5 秒まで、何回か）。CLOSING_LIMIT を過ぎても締め切られていなければ、
+  // 受け付けられなかったとみなして、また押せるように戻す（押せないままにしない。こちらから送り直すことはしない）
+  const PENDING = 'gochimaru-closing:' + page.dataset.statusUrl;
+  const CLOSING_LIMIT = 90000, CLOSING_CHECK = 2000;
+  const pendingSince = () => { try { return Number(sessionStorage.getItem(PENDING)) || 0; } catch (e) { return 0; } };
+  const setPending = (on) => {
+    if (!page.dataset.statusUrl) return;
+    try { if (on) sessionStorage.setItem(PENDING, String(Date.now())); else sessionStorage.removeItem(PENDING); } catch (e) { /* 使えないときは、このページの中だけで防ぐ */ }
+  };
+
   // ---- 状況を見に行く ----
   const EVERY = 5000;
   let wait = EVERY, timer = null, leaving = false, sending = false;
@@ -142,6 +154,7 @@
   // 締め切られた（結果はもうできている）：できあがりを見せてから、結果画面へ
   function finished() {
     leaving = true;
+    setPending(false);
     const go = () => location.replace(page.dataset.resultUrl);
     if (window.GochiCooking) window.GochiCooking.ready(go); else go();
   }
@@ -205,16 +218,65 @@
       dialog.showModal();
     });
     cancelBtn.addEventListener('click', () => dialog.close());
-    dialog.addEventListener('cancel', (e) => { if (sending) e.preventDefault(); }); // 送っているあいだは Esc で閉じない
-    confirmBtn.addEventListener('click', async () => {
-      if (sending) return; // 二重送信を防ぐ
+    const C = window.GochiCooking;
+    // 締め切りの途中：どのボタンも押せない。調理中の重ね（cooking.js）が「処理中」の表示
+    function lock() {
       sending = true;
-      const mine = round;
       confirmBtn.disabled = cancelBtn.disabled = true;
       $('[data-close]').disabled = true;
       confirmBtn.setAttribute('aria-busy', 'true');
       err.hidden = true;
-      const C = window.GochiCooking, since = performance.now();
+    }
+    // うまくいかなかった：押せるように戻して、確かめの窓で知らせる（文言は今までのもの）
+    function fail(server) {
+      setPending(false);
+      if (C) C.stop();
+      sending = false;
+      confirmBtn.disabled = cancelBtn.disabled = false;
+      confirmBtn.removeAttribute('aria-busy');
+      $('[data-close]').disabled = members.every((m) => !m.done);
+      err.textContent = server
+        ? 'うまく献立が作れなかったよ。回答はそのまま残っています。もう一度ためしてね。'
+        : 'うまく届かなかったよ。もう一度ためしてね。';
+      err.hidden = false;
+      warn();
+      if (!dialog.open) dialog.showModal();
+      confirmBtn.focus();
+      poll();
+    }
+    // 締め切りを送ったが、返事を受け取れなかった（通信が切れた・ページを離れて戻った）：送り直さずに、状況（status_url）で確かめる
+    async function settle() {
+      const since = pendingSince();
+      if (!since || Date.now() - since >= CLOSING_LIMIT || Date.now() < since) { setPending(false); return false; }
+      lock();
+      if (C && !document.querySelector('dialog.ck-overlay[open]')) C.start();
+      const mine = round;
+      while (Date.now() - since < CLOSING_LIMIT) {
+        await later(CLOSING_CHECK);
+        if (mine !== round) return true; // 離れた：戻ったときに、また確かめる
+        try {
+          const res = await fetch(page.dataset.statusUrl, { cache: 'no-store', headers: HEADERS });
+          if (!res.ok) continue;
+          const st = await res.json();
+          if (mine !== round) return true;
+          if (st.closed) {
+            if (C) await later(Math.max(0, C.minimum - (Date.now() - since)));
+            if (mine !== round) return true;
+            sending = false;
+            finished();
+            return true;
+          }
+        } catch (e) { /* つながらない：時間内は確かめ続ける */ }
+      }
+      if (mine === round) fail(false);
+      return true;
+    }
+    dialog.addEventListener('cancel', (e) => { if (sending) e.preventDefault(); }); // 送っているあいだは Esc で閉じない
+    confirmBtn.addEventListener('click', async () => {
+      if (sending || pendingSince()) return; // 二重送信を防ぐ（ほかの読み込みで送った途中も）
+      lock();
+      setPending(true);
+      const mine = round, since = performance.now();
       dialog.close();
       if (C) C.start();
       try {
@@ -223,9 +285,10 @@
         if (mine !== round) return; // 離れているあいだに返ってきた：戻ったときに読み直す（上の pageshow）
         if (!res.ok) throw Object.assign(new Error(res.status), { server: true });
         leaving = true;
-        if (!res.redirected) { closeForm.submit(); return; } // B_preview：送った値を見せる画面
+        if (!res.redirected) { setPending(false); closeForm.submit(); return; } // B_preview：送った値を見せる画面
         // 回答した人がいなかった（幹事のページへ戻された）：そのまま読み込み直す
-        if (!/\/result$/.test(new URL(res.url).pathname)) { location.replace(res.url); return; }
+        if (!/\/result$/.test(new URL(res.url).pathname)) { setPending(false); location.replace(res.url); return; }
+        setPending(false);
         if (C) {
           await later(Math.max(0, C.minimum - (performance.now() - since)));
           if (mine !== round) return;
@@ -233,19 +296,11 @@
         } else location.replace(res.url);
       } catch (e) {
         if (mine !== round) return;
-        if (C) C.stop();
-        sending = false;
-        confirmBtn.disabled = cancelBtn.disabled = false;
-        confirmBtn.removeAttribute('aria-busy');
-        $('[data-close]').disabled = members.every((m) => !m.done);
-        err.textContent = e.server
-          ? 'うまく献立が作れなかったよ。回答はそのまま残っています。もう一度ためしてね。'
-          : 'うまく届かなかったよ。もう一度ためしてね。';
-        err.hidden = false;
-        dialog.showModal();
-        confirmBtn.focus();
-        poll();
+        if (e.server) { fail(true); return; } // サーバーが失敗を返した：締め切られていない
+        settle(); // 届いたか分からない：送り直さずに確かめる
       }
     });
+    // ページを読んだとき（戻る・進む・読み込み直し）：締め切りの途中なら、押せないまま確かめる
+    settle();
   }
 })();

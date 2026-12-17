@@ -152,7 +152,16 @@
     // 本当に送る（送り先はフォームと同じ）。成功＝サーバーが完了画面へ進めたとき
     const mine = round;
     const request = fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
-      .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.url; });
+      .then((res) => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        // 受け付けた＝保存して完了画面（…/done）へ進めたとき。幹事は完了画面から幹事のページ（/admin/…）へ進む（app.py の confirm・done）
+        // 締め切られたあとなどは、保存せずに別の画面（結果）へ進めるので、受け付けたとは出さず、その画面へそのまま進む（JS なしで送ったときと同じ）
+        const to = new URL(res.url).pathname;
+        const donePath = new URL(form.action, location.href).pathname.replace(/\/confirm$/, '/done');
+        if (to === donePath || to.startsWith('/admin/')) return res.url;
+        if (mine === round) location.assign(res.url);
+        return new Promise(() => {}); // 判子は押さない（このページは離れる）
+      });
     const minimum = wait(calm() ? 0 : 620); // 注文票が渡りきるまでは、判子を押さない
     Promise.all([request, minimum]).then(([url]) => {
       if (mine !== round) return;

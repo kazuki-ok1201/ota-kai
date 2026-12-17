@@ -193,7 +193,7 @@
     document.querySelectorAll('main .vt-layer').forEach((el) => { el.classList.remove('vt-layer'); el.style.removeProperty('--vt-i'); });
     document.documentElement.classList.remove('gt-on');
     window.scrollTo(0, 0);
-    opener.click(); // 今の「注文票を書く」（notebook.js）：注文票を開き、最初の欄へ移る
+    opener.click(); // 今の「注文票を書く」（notebook.js）：注文票を開く（名前の欄へは自動で移らない。2026-12-17）
     const paper = form.closest('.nb-answer') || form;
     if (reduce) return;
     paper.getAnimations().forEach((a) => a.cancel());

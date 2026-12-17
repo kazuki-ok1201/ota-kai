@@ -68,8 +68,11 @@ document.addEventListener('DOMContentLoaded', () => {
     e.preventDefault();
     rang = true;
     bell.classList.add('is-ringing');
-    bell.querySelector('.tp-knob').animate([{ translate: '0 0' }, { translate: '0 8px', offset: .32 }, { translate: '0 0' }], 230);
-    bell.querySelector('svg').animate([{ rotate: '0deg' }, { rotate: '5deg' }, { rotate: '-4deg' }, { rotate: '2deg' }, { rotate: '0deg' }], { duration: 410, delay: 100 });
+    // 「動きを減らす」設定では、ベルを揺らさない（音と送信はそのまま）
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      bell.querySelector('.tp-knob').animate([{ translate: '0 0' }, { translate: '0 8px', offset: .32 }, { translate: '0 0' }], 230);
+      bell.querySelector('svg').animate([{ rotate: '0deg' }, { rotate: '5deg' }, { rotate: '-4deg' }, { rotate: '2deg' }, { rotate: '0deg' }], { duration: 410, delay: 100 });
+    }
     try {
       const ac = new (window.AudioContext || window.webkitAudioContext)();
       [1318, 1975].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.18 / (i + 1), ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + 1.2); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 1.2); });
