@@ -4,6 +4,7 @@
 詳細設計：docs/詳細設計/E_推薦.md
 """
 
+import csv
 import json
 import math
 import os
@@ -39,6 +40,12 @@ SEARCH_COUNT = 100
 CACHE_DIR = os.path.join(BASE_DIR, "data", "cache")
 # 保存した検索結果を使ってよい時間。ホットペッパーの規約で、24時間以内に取り直すため
 CACHE_HOURS = 24
+# デモの朝に検索結果を保存する（prefetch）ときに読む、駅の一覧（D の担当）とジャンルの一覧（C の担当）。
+# どちらも読むだけで、変えない
+STATIONS_PATH = os.path.join(BASE_DIR, "data", "stations.csv")
+GENRES_PATH = os.path.join(BASE_DIR, "data", "genres.json")
+# prefetch で一度に書ける駅の数の上限（APIの呼びすぎを防ぐため。1駅で17回、5駅で85回呼ぶ）
+MAX_PREFETCH_STATIONS = 5
 
 # 地球の半径（メートル）。距離の計算に使う
 EARTH_RADIUS_M = 6371000
@@ -294,7 +301,7 @@ def delete_old_cache(cache_dir=None, now=None):
     return deleted
 
 
-def search(genre, meeting):
+def search(genre, meeting, use_cache=True):
     """集合駅から1000m以内の、そのジャンルの店を、おすすめ順に返す（最大100店）。
 
     入力：ジャンルコード（"G008" など）、集合駅（システム設計1.7の形。station・lat・lng を使う）
@@ -308,6 +315,8 @@ def search(genre, meeting):
 
     取れた結果は data/cache/ に保存する。APIを使えないとき（キーがない、エラー、
     つながらない）は、24時間以内に保存した結果を使う。それもなければ HotpepperError を出す。
+    use_cache=False のときは、保存した結果を使わずに HotpepperError を出す
+    （prefetch で、APIから取り直せたかを確かめるため）。
     """
     # ジャンル名などが渡されたら、すぐ気づけるように止める（ファイル名にも使うため）
     if not isinstance(genre, str) or not re.fullmatch(r"G\d{3}", genre):
@@ -331,6 +340,8 @@ def search(genre, meeting):
                 continue  # 緯度経度などがない店は、距離を計算できないので外す
         _save_cache(station, genre, shops)
     except HotpepperError as e:
+        if not use_cache:
+            raise
         cached = _load_cache(station, genre)
         if cached is None:
             raise HotpepperError(f"{e}（24時間以内に保存した検索結果もありません）") from None
@@ -408,21 +419,22 @@ def _pick_shops(shops, genre, codes, used_ids):
     return None, None
 
 
-def _search_or_error(genre, meeting):
+def _search_or_error(genre, meeting, use_cache=True):
     """search と同じ。ただし HotpepperError は出さずに返す（同時に検索するときに使う）。"""
     try:
-        return search(genre, meeting)
+        return search(genre, meeting, use_cache=use_cache)
     except HotpepperError as e:
         return e
 
 
-def _search_many(genres, meeting):
+def _search_many(genres, meeting, use_cache=True):
     """いくつかのジャンルを同時に検索し、ジャンルの順に結果を返す。
 
     検索できなかったジャンルは、店のリストの代わりに HotpepperError が入る。
+    use_cache は search と同じ（False なら、保存した結果を使わない）。
     """
     with ThreadPoolExecutor(max_workers=len(genres)) as pool:
-        return list(pool.map(lambda genre: _search_or_error(genre, meeting), genres))
+        return list(pool.map(lambda genre: _search_or_error(genre, meeting, use_cache), genres))
 
 
 def _genre_reason(votes):
@@ -525,10 +537,95 @@ def recommend(ranking, votes, meeting, max_budget):
     return result
 
 
+def _load_stations(path=None):
+    """駅の一覧（data/stations.csv。D の担当）を {駅名: {"station", "lat", "lng", "candidate"}} で返す。
+
+    candidate は、集合駅の候補か（「候補」の列が 1）。
+    """
+    with open(path or STATIONS_PATH, encoding="utf-8-sig") as f:
+        return {row["駅名"].strip(): {"station": row["駅名"].strip(), "lat": float(row["緯度"]),
+                                      "lng": float(row["経度"]), "candidate": row["候補"].strip() == "1"}
+                for row in csv.DictReader(f)}
+
+
+def _load_genre_codes(path=None):
+    """ジャンルの一覧（data/genres.json。C の担当）のジャンルコードを、並んでいる順に返す。"""
+    with open(path or GENRES_PATH, encoding="utf-8") as f:
+        return [genre["code"] for genre in json.load(f)]
+
+
+def prefetch(stations):
+    """デモの朝に、集合駅の全ジャンルを検索して保存する（デモでAPIを使えないときに使う）。
+
+    入力：集合駅の名前のリスト（data/stations.csv の駅名。例：["新宿"]）
+    出力：駅ごとの結果のリスト [{"station": 駅名, "saved": 保存できたジャンルの数,
+          "failed": {保存できなかったジャンルコード: エラーの文}}, ...]
+    デモでどのジャンルが上位になるかは、その場の回答で変わるので、data/genres.json の
+    全ジャンルを検索する。recommend と同じく3ジャンルずつ同時に検索し、保存は search がする。
+    保存した結果を使わずに検索する（use_cache=False）ので、APIから取り直せたジャンルだけを数える。
+    次のときは、APIを呼ばずに ValueError を出す
+    - 駅がない、または MAX_PREFETCH_STATIONS より多い（APIの呼びすぎを防ぐため）
+    - data/stations.csv にない駅名（「新宿駅」のように「駅」を付けたなど）
+    - 集合駅の候補でない駅（集合駅に選ばれないので、保存しても使われない）
+    同じ駅を2回書いても、検索は1回だけ。
+    """
+    if isinstance(stations, str):
+        stations = [stations]  # 駅名を1つだけ、リストにせずに渡したとき
+    stations = list(dict.fromkeys(s.strip() for s in stations))
+    if not stations:
+        raise ValueError("保存する集合駅を書いてください（例：python shop_search.py prefetch 新宿）")
+    if len(stations) > MAX_PREFETCH_STATIONS:
+        raise ValueError(f"駅は{MAX_PREFETCH_STATIONS}つまでにしてください（{len(stations)}駅。APIを呼びすぎないため）")
+    known = _load_stations()
+    unknown = [s for s in stations if s not in known]
+    if unknown:
+        raise ValueError(f"data/stations.csv にない駅です：{'、'.join(unknown)}"
+                         "（「新宿駅」ではなく「新宿」のように、駅名だけを書いてください）")
+    not_candidates = [s for s in stations if not known[s]["candidate"]]
+    if not_candidates:
+        raise ValueError(f"集合駅の候補でない駅です：{'、'.join(not_candidates)}"
+                         "（集合駅に選ばれないので、保存しても使われません）")
+    genres = _load_genre_codes()
+    results = []
+    for station in stations:
+        meeting = {key: known[station][key] for key in ("station", "lat", "lng")}
+        failed = {}
+        for start in range(0, len(genres), GENRES_TO_SHOW):
+            batch = genres[start:start + GENRES_TO_SHOW]
+            for genre, shops in zip(batch, _search_many(batch, meeting, use_cache=False)):
+                if isinstance(shops, HotpepperError):
+                    failed[genre] = str(shops)
+        results.append({"station": station, "saved": len(genres) - len(failed), "failed": failed})
+    return results
+
+
 if __name__ == "__main__":
     # 単体での確かめ方
     #   python shop_search.py         APIを使わない確かめのあと、新宿駅で検索と推薦を実際に試す
     #   python shop_search.py master  ジャンルと予算の一覧を表示し、予算の区切りの表と合うかを確かめる
+    #   python shop_search.py prefetch 新宿  デモの朝に、集合駅の全ジャンルを検索して保存する（駅は5つまで）
+    if sys.argv[1:2] == ["prefetch"]:
+        started = datetime.now()
+        try:
+            prefetched_results = prefetch(sys.argv[2:])
+        except (ValueError, OSError) as e:
+            print(e)
+            sys.exit(1)
+        for r in prefetched_results:
+            total = r["saved"] + len(r["failed"])
+            print(f"{r['station']}：{total}ジャンル中{r['saved']}ジャンルを保存しました（{started:%m/%d %H:%M}）")
+            # 保存できなかったジャンルは、エラーの文ごとにまとめて出す
+            by_message = {}
+            for genre, message in r["failed"].items():
+                by_message.setdefault(message, []).append(genre)
+            for message, codes in by_message.items():
+                print(f"  保存できなかったジャンル：{'、'.join(codes)}（{message}）")
+        if any(r["saved"] for r in prefetched_results):
+            print(f"保存した結果は、{started + timedelta(hours=CACHE_HOURS):%m/%d %H:%M} まで使えます")
+        else:
+            print("保存できたジャンルがありません。ネットと、.env の APIキーを確かめてください")
+        sys.exit(1 if any(r["failed"] for r in prefetched_results) else 0)
+
     if sys.argv[1:] == ["master"]:
         try:
             genres = fetch_genres()
@@ -727,7 +824,7 @@ if __name__ == "__main__":
     fake_errors = set()
     called = []
 
-    def _fake_search(genre, meeting):
+    def _fake_search(genre, meeting, use_cache=True):
         called.append(genre)
         if genre in fake_errors:
             raise HotpepperError("確かめのためのエラー")
@@ -793,6 +890,48 @@ if __name__ == "__main__":
     delete_old_cache = real_delete_old_cache
     print("推薦の流れ（はじめに古い保存結果を消す、繰り下げ、同じ店を2回出さない、6ジャンルまで、"
           "3ジャンルに満たないときの説明の文、エラー、推薦理由）の確かめが通りました")
+
+    # デモの朝の保存（prefetch）を、search の代わりに作った関数で確かめる（APIは呼ばない）
+    # 駅の一覧（D）とジャンルの一覧（C）は、本物のファイルを読む
+    known = _load_stations()
+    genre_codes = _load_genre_codes()
+    assert known["新宿"]["candidate"] and 35 < known["新宿"]["lat"] < 36, known["新宿"]
+    assert any(not s["candidate"] for s in known.values())  # 候補でない駅もある
+    assert genre_codes and len(set(genre_codes)) == len(genre_codes)
+    assert all(re.fullmatch(r"G\d{3}", code) for code in genre_codes), genre_codes
+    prefetched = []
+
+    def _fake_prefetch_search(genre, meeting, use_cache=True):
+        prefetched.append((meeting["station"], genre, use_cache))
+        if genre == genre_codes[-1]:
+            raise HotpepperError("確かめのためのエラー")
+        return []
+
+    search = _fake_prefetch_search
+    results = prefetch(["新宿", "新宿"])  # 同じ駅を2回書いても、検索は1回だけ
+    assert [r["station"] for r in results] == ["新宿"], results
+    assert sorted(genre for _, genre, _ in prefetched) == sorted(genre_codes)  # 全ジャンルを1回ずつ
+    # 保存した結果は使わない（APIから取り直せたジャンルだけを数えるため）
+    assert all(station == "新宿" and use_cache is False for station, _, use_cache in prefetched), prefetched
+    assert results[0]["saved"] == len(genre_codes) - 1
+    assert results[0]["failed"] == {genre_codes[-1]: "確かめのためのエラー"}
+    # 次のときは、APIを呼ばずに止まる
+    prefetched.clear()
+    not_candidate = next(name for name, s in known.items() if not s["candidate"])
+    candidates = [name for name, s in known.items() if s["candidate"]]
+    for stations, why in [([], "駅がない"), (["新宿駅"], "stations.csv にない駅名"),
+                          ([not_candidate], "集合駅の候補でない駅"),
+                          (candidates[:MAX_PREFETCH_STATIONS + 1], "駅が多すぎる")]:
+        try:
+            prefetch(stations)
+        except ValueError as e:
+            print(f"保存しないで止まる（{why}）：{e}")
+        else:
+            raise AssertionError(f"{why}のに止まらなかった")
+    assert not prefetched, prefetched
+    search = real_search
+    print("デモの朝の保存（全ジャンルを、保存した結果を使わずに検索する、同じ駅は1回、"
+          "ない駅・候補でない駅・多すぎる駅では止まる）の確かめが通りました")
 
     # ===== 実際のAPIで確かめる =====
     # 新宿駅で焼肉（G008）を検索する
