@@ -3,7 +3,8 @@
 <html lang="ja" data-vt="{% block vt %}soft{% endblock %}">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {#- interactive-widget=resizes-content：キーボードが出たら画面の高さを縮める（Android の Chrome）。伝票の中だけスクロールする作り（restore.css）で、ポムと入れている欄が両方見えるように（2026-12-17） #}
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <title>{% block title %}Middish{% endblock %}</title>
   {# タブのアイコン：ポムの顔（main で大森さんが作ったもの。2026-12-15 ロゴを外したのに合わせて替えた） #}
   <link rel="icon" href="{{ url_for('static', filename='img/pomu/favicon-32.png') }}" type="image/png">

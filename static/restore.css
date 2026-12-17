@@ -91,3 +91,16 @@ body { color: var(--text); }
 .nb-order.ticket :is(.input, .nb-btn, .btn, .choice span, .menu-tag span) { min-height: 44px; }
 /* トップの予約票：机の上の余白を少し詰める（375×667 で下が切れないように） */
 .tp-counter--seat { padding-top: 62px; }
+
+/* ---- 伝票の中だけスクロールする（2026-12-17 本人の決定：見比べ 07-prototypes/interactions/2026-12-17_claude_fit-and-weight の案 c）----
+   注文票・チャット・確認：進み具合とポムの場面は上に止め、伝票（注文票・チャットの伝票・確認の札）の中だけが動く。ページ全体は動かない。
+   キーボードが出ても、ポムと進み具合が見えたままになる。あいさつ（html.gt-on。全面の場面）のあいだは効かせない。結果画面は伝票がないので今のまま */
+html:not(.gt-on):has(body > main.nb-main) { overflow: hidden; height: 100%; }
+html:not(.gt-on) body:has(> main.nb-main) { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+html:not(.gt-on) body:has(> main.nb-main) > main.nb-main { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; }
+.nb-main > .nb-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* position: relative：中の見えない部品（位置を決めたラジオボタンなど）が箱の外へ出て、ページが長くならないように */
+.nb-chat > .nb-answer, .nb-confirm > .cs-form { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
+/* 伝票のめくれ・影が横に少し出るので、横には動かさない（横のスクロールバーが出ないように）。スクロールバーは細く */
+.nb-chat > .nb-answer, .nb-confirm > .cs-form { overflow-x: hidden; scrollbar-width: thin; padding-inline: 6px; margin-inline: -6px; }
+.nb-chat > .nb-answer { padding-bottom: 8px; }
