@@ -2,7 +2,7 @@
     見本：デザインラボ 06-screens/07-cooking/approved/2026-12-13_chatgpt_cooking-B/cooking-B.html（ChatGPT で制作。2026-12-13）
     今の app.py には「調理中」の状態も画面もない（close() がその場で計算して、結果画面へ移す）。
     そこで、別の画面にはせず、幹事のページ・参加者の待機画面の上に重ねる（static/cooking.js が出し入れする）。
-    - 幹事：締め切りの確かめで「締め切って結果を出す」を押すと出る。結果ができたら「献立ができたよ。」を見せて結果画面へ
+    - 幹事：締め切りの確かめで「締め切る」を押すと出る。結果ができたら「献立ができたよ。」を見せて結果画面へ
     - 参加者：締め切られたと分かったとき（結果はもうできている）、「献立ができたよ。」を見せて結果画面へ
     - JavaScript がないときは出さない（締め切りはふつうに送られて、結果画面へ移る）
     ほかの画面の「献立を考えています…」（form.js の data-cooking-overlay）とは別のもの。名前が重ならないよう data-ck-overlay にした -#}
@@ -22,8 +22,6 @@
     {#- ポムのせりふ（「！」は使わない）。見出しはページに1つなので、ここは p にした #}
     <p class="ck-line" id="ck-line" data-line role="status" tabindex="-1">食材をそろえてるよ。</p>
     <p class="ck-text" data-text>みんなが集まりやすい駅と、<br>好みに合うお店を探しています。</p>
-    {#- 進み具合（12/13 夜）。結果ができるまでの本当の割合は分からないので、だいたいの時間（数秒）で9割まで進め、できたら満タンにする（cooking.js） #}
-    <div class="ck-bar" data-bar role="progressbar" aria-label="献立づくりの進み具合" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
   </div>
 </dialog>
 {%- endmacro -%}

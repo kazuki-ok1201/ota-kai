@@ -70,7 +70,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (text) {
         const submitter = e.submitter || form._lastButton;
         const pressedChoice = submitter && submitter.name === "button";
-        // お品書きの札（チェックボックス）を選んで「決定」を押したときも送る（12/13 A：今まで止まっていた）
+        // お品書きの札（チェックボックス）を選んで「決定」を押したときも送る（main の e79670b と同じ直し：今まで止まっていた）
         const pickedTag = form.querySelector('input[type="checkbox"][name="button"]:checked');
         if (!pressedChoice && !pickedTag && text.value.trim() === "") {
           e.preventDefault();

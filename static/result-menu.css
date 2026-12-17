@@ -1,0 +1,136 @@
+/* （担当：B 小出）結果画面で読む。デザインラボの試作 2026-12-13_claude_full-flow の kit/result-menu.css（2026-12-15 に写した） */
+/* 結果画面（確定デザイン「お品書き型 A」2026-12-13）。見本 06-screens/08-result/proposals/2026-12-13_chatgpt_result-A/result-menu-A.html の
+   見た目を、試作の名前（rs-）に置きかえて写したもの。値は見本のまま（重なって打ち消される指定は、最後に効く値だけ残した）
+   色・書体はアプリと同じ変数（--accent・--brand・--text・--font-round）を使う */
+
+.rs-page { max-width: 560px; padding: 0 15px 34px; font-family: var(--font-round); line-height: 1.5; }
+.rs-page button { font-family: inherit; }
+/* 読み上げだけの文字（kit/scenes.css と同じ。結果画面は scenes.css を読み込まないので、ここにも置く） */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.js .rs-shops[data-hidden] { display: none; }
+html:not(.js) .rs-view { display: none; }
+html:not(.js) .rs-genre { pointer-events: none; }
+
+/* ---- ポムとせりふ ---- */
+.rs-head { display: flex; align-items: center; gap: 10px; justify-content: center; padding: 12px 0 8px; }
+.rs-chara { display: block; width: 33%; max-width: 140px; height: auto; aspect-ratio: .87; margin: 0; flex-shrink: 0; }
+/* _pomu.html の SVG は 400×400 の枠。見本（300×350 の枠）と同じ大きさに見えるように広げる */
+.rs-chara > svg { transform: scale(1.3); transform-origin: 50% 62%; }
+.rs-say { position: relative; flex: 1; margin: 0; padding: 23px 12px 18px; text-align: center; line-height: 24px; font-weight: bold;
+  background: #fffdf9; border-radius: 40%; border: 2px solid #f1dec2; box-shadow: 0 3px #e8d2b1; }
+.rs-say::before { content: "ポム"; position: absolute; left: 10%; top: -10px; border-radius: 25px; background: #994327; font-size: 14px; line-height: 1.5;
+  color: #fff; letter-spacing: 2px; padding: 0 14px; transform: rotate(-5deg); border: 2px solid #fff7e3; }
+.rs-say::after { content: ""; position: absolute; background: #fffdf9; left: -10px; bottom: 26%; width: 19px; height: 16px; clip-path: polygon(0 80%, 100% 0, 100% 100%); }
+
+/* ---- 集合駅と所要時間 ---- */
+.rs-station { position: relative; padding: 12px 10px; text-align: center; border-radius: 8px;
+  background: #fffdf6 url(/static/img/scenes/paper-cream.png) center / 240px; box-shadow: 0 4px #ebd8ba, 0 8px 14px #88442115; }
+.rs-station h1 { display: flex; align-items: center; justify-content: center; gap: 0 8px; flex-wrap: nowrap; margin: 0;
+  color: #2b2724; font-size: 36px; line-height: 44px; letter-spacing: .07em; } /* 駅名は黒（本文と同じ。2026-12-15 本人の決定） */
+.rs-station h1::before, .rs-station h1::after { content: ""; flex: 0 1 15%; min-width: 10px; margin: 0 5px 0; border-top: 2px solid #dbb895; }
+.rs-station h1 small { font-size: 14px; letter-spacing: 0; flex: none; }
+.rs-station-name { min-width: 0; overflow-wrap: anywhere; }
+.rs-station h1.rs-station-wait { font-size: 20px; line-height: 30px; letter-spacing: .04em; }
+.rs-times { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); row-gap: 8px; list-style: none;
+  margin: 7px 0 0; padding: 8px 0 0; border-top: 1px dashed #c1a27f; }
+.rs-times li { display: grid; font-size: 14px; padding: 0 4px; margin: 0; }
+.rs-times li + li { border-left: 1px solid #dfcebb; }
+.rs-times li:nth-child(4n + 1) { border-left: 0; }
+.rs-times b { font-size: 16px; }
+.rs-sample { text-align: center; margin: 11px 0 0; font-size: 12px; color: #71543a; }
+
+/* ---- みんなの献立：ジャンルのお皿 ---- */
+.rs-menu-title { text-align: center; margin: 17px 0 24px; letter-spacing: .1em; font-size: 22px; color: var(--accent); }
+.rs-menu-title::before, .rs-menu-title::after { content: "✦"; font-size: 13px; color: #b57932; vertical-align: middle; margin: 0 12px; }
+.rs-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 3px; margin-top: 18px; position: relative; }
+/* 選んだお皿だけ幅を約 1.5 倍に（見本と同じ。ジャンルが1〜2つのときも同じ考え方） */
+.rs-pick[data-count="3"][data-index="0"] { grid-template-columns: 1.5fr 1fr 1fr; }
+.rs-pick[data-count="3"][data-index="1"] { grid-template-columns: 1fr 1.5fr 1fr; }
+.rs-pick[data-count="3"][data-index="2"] { grid-template-columns: 1fr 1fr 1.5fr; }
+.rs-pick[data-count="2"][data-index="0"] { grid-template-columns: 1.5fr 1fr; }
+.rs-pick[data-count="2"][data-index="1"] { grid-template-columns: 1fr 1.5fr; }
+.rs-pick[data-count="1"] { grid-template-columns: minmax(0, 1fr); width: 60%; margin-inline: auto; }
+.rs-genre { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-width: 0; min-height: 48px;
+  padding: 4px 0 10px; border: 2px solid transparent; border-radius: 15px; background: none; box-shadow: none; cursor: pointer;
+  font-weight: bold; font-size: clamp(12px, 3.35vw, 15px); color: #513828; }
+.rs-genre[aria-pressed="true"] { background: #fff3d5; border-color: #ab502e; box-shadow: 0 3px #efd4b2; font-size: 15px; color: #81391f; }
+.rs-genre[aria-pressed="true"]::after { content: ""; position: absolute; bottom: -10px; left: calc(50% - 9px); border-top: 9px solid var(--accent); border-inline: 9px solid transparent; }
+.rs-genre:focus-visible, .rs-view:focus-visible, .rs-row:focus-visible, .rs-close:focus-visible, .rs-go:focus-visible { outline: 3px solid #78381e; outline-offset: 2px; }
+.rs-genre small { font-size: 15px; line-height: 26px; color: #79462e; }
+.rs-ribbon { display: block; width: 107%; transform: rotate(-3deg); font-size: clamp(13px, 3.65vw, 17px); line-height: 26px; letter-spacing: 0; white-space: nowrap;
+  color: #fff; background: #a33721; clip-path: polygon(0 0, 100% 0, 94% 50%, 100% 100%, 0 100%, 6% 50%); }
+.rs-ribbon em { color: #ffe6a7; font-style: normal; font-size: .88em; margin-right: 3px; }
+.rs-genre[aria-pressed="true"] .rs-ribbon { font-size: 17px; line-height: 30px; }
+.rs-genre-name { line-height: 1.35; }
+.rs-dish { position: relative; display: grid; place-items: center; width: 90%; max-width: 115px; height: auto; aspect-ratio: 1.36; margin: 3px 0 5px;
+  border-radius: 50%; border: 3px solid #fff; background: radial-gradient(ellipse, #fffdf6 57%, #c97b52 59%, #ffe2c4 61%);
+  box-shadow: 0 3px #c99266, 0 6px 8px #81441622; }
+.rs-genre[aria-pressed="true"] .rs-dish { max-width: 172.5px; }
+.rs-dish::before { content: ""; position: absolute; inset: 1px; border: 3px dotted #c07855; border-radius: 50%; }
+/* 推薦1位の店の写真を、楕円に切り抜いて皿にのせる。縁と点線は残す */
+.rs-dish-photo { position: absolute; inset: 11% 9%; width: 82%; height: 78%; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px ivory; }
+.rs-dish .rs-blank { display: none; } /* 写真がない・推薦順位がないときは、共通の皿（何ものせない） */
+@media (prefers-reduced-motion: no-preference) {
+  .rs-pick { transition: grid-template-columns .26s ease; }
+  .rs-genre[aria-pressed="true"] .rs-dish-photo { animation: rs-serve .29s ease-out; }
+  @keyframes rs-serve { from { transform: translateY(-11px); opacity: .6; } }
+}
+
+/* ---- ジャンルの店 ---- */
+.rs-shops { margin-top: 26px; }
+.rs-shophead { display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-bottom: 6px; }
+.rs-shophead h3 { margin: 0; font-size: 17px; color: var(--brand); }
+/* ジャンルの推薦理由（見本にない部分。2026-12-13 本人の決定で足した。見出しの下に小さく） */
+.rs-view { min-height: 48px; padding: 0 4px; font-size: 14px; font-weight: bold; color: var(--accent); background: transparent; border: none;
+  text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.rs-row { position: relative; width: 100%; display: flex; align-items: center; gap: 13px; margin: 0 0 11px; padding: 9px; text-align: left; cursor: pointer;
+  font: inherit; color: #453d33; background: #fffef9; border: 1px solid #ebd7b8; border-radius: 14px; box-shadow: 0 3px #ebdcc4; }
+.rs-row::after { content: "›"; margin-left: auto; padding-right: 4px; color: var(--accent); font-size: 22px; }
+.rs-row:hover { background: #fff1dc; }
+.rs-photo { display: block; flex: none; width: 30%; aspect-ratio: 1; height: auto; border-radius: 9px; object-fit: cover; }
+.rs-copy { min-width: 0; display: grid; gap: 5px; }
+.rs-copy strong { font-size: 17px; line-height: 1.35; color: #49342a; }
+.rs-copy small { font-size: 14px; line-height: 20px; color: #594b3e; white-space: nowrap; font-weight: normal; }
+.rs-copy small b { color: var(--brand); font-size: 15px; }
+.rs-copy small svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 5px; stroke: #9b4b2a; }
+/* 写真を大きく：横長の写真を上に */
+.rs-stores.is-large .rs-row { display: grid; grid-template-columns: 1fr auto; padding: 11px; gap: 11px; }
+.rs-stores.is-large .rs-photo { width: 100%; grid-column: 1 / -1; aspect-ratio: 1.8; }
+.rs-stores.is-large .rs-copy { display: flex; flex-wrap: wrap; gap: 6px 15px; }
+.rs-stores.is-large .rs-copy strong { width: 100%; }
+.rs-none { padding: 12px; text-align: center; color: var(--muted); }
+.rs-nojs-link { display: block; margin: -4px 0 14px; font-size: 14px; color: var(--accent); }
+@media (max-width: 370px) { .rs-row { gap: 7px; } .rs-copy strong { font-size: 16px; } .rs-genre { font-size: 11px; } }
+
+/* 共通の皿（写真がないときの仮のもの。ほかの店の写真は使わない） */
+.rs-blank { display: block; background: radial-gradient(ellipse 42% 38% at 50% 50%, #fffdf6 86%, #e3c9a6 88%, #fff4e2 92%, #e9d3b4 95%, transparent 97%), #f6ead8; }
+
+/* ---- 候補がないとき・注意書き ---- */
+.rs-empty { padding: 25px 8px; margin: 0; text-align: center; }
+.rs-note, .rs-page .credit { text-align: center; font-size: 13px; color: #6b594b; }
+.rs-note p { margin: 12px 0; }
+
+/* ---- 本日のお品書き（手前に開く） ---- */
+.rs-dialog { width: min(92vw, 420px); max-width: 94vw; max-height: 90vh; padding: 16px; color: #453d33; text-align: center; font-family: var(--font-round);
+  border-radius: 9px; border: 4px double #c89e72; background: #fff9ed; box-shadow: 0 16px 45px #34180042; }
+.rs-dialog::backdrop { background: #311b10a6; }
+.rs-detail-head { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0 0 14px; letter-spacing: 3px; color: #954526; font-size: 15px; font-weight: bold; }
+.rs-detail-head::before, .rs-detail-head::after { content: ""; height: 3px; border-block: 1px solid #c59964; flex: 1; }
+.rs-detail-photo { display: block; width: 100%; aspect-ratio: 1.55; height: auto; margin-bottom: 12px; border-radius: 9px; object-fit: cover; }
+.rs-detail h2 { margin: 5px 0; color: #244e44; font-size: 24px; letter-spacing: 1px; line-height: 1.4; }
+.rs-info { text-align: left; font-size: 15px; line-height: 1.55; color: #49362b; }
+.rs-info dl { margin: 12px 0 15px; border-top: 1px dashed #c9a580; }
+.rs-info dl div { display: grid; grid-template-columns: 82px 1fr; align-items: center; padding: 8px 0; border-bottom: 1px solid #e7d5bc; }
+.rs-info dt { color: #8a4729; font-weight: bold; font-size: 14px; }
+.rs-info dd { margin: 0; }
+.rs-go, .rs-close { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; padding: 0 12px; border-radius: 10px;
+  font: inherit; font-size: 15px; font-weight: bold; cursor: pointer; }
+.rs-go { background: #ad4628; color: #fff; text-decoration: none; }
+.rs-close { border: none; background: transparent; color: #853a24; }
+@media (prefers-reduced-motion: reduce) { .rs-page *, .rs-dialog * { animation: none !important; transition: none !important; } }
+
+/* ---- 試作だけ：見本データの切り替え ---- */
+.rs-cases { margin: 32px 0 0; padding: 12px; border: 1px dashed #d6bda2; border-radius: 10px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.rs-cases p { width: 100%; margin: 0 0 4px; font-weight: bold; color: var(--muted); }
+.rs-cases a { color: var(--text); min-height: 32px; display: inline-flex; align-items: center; }
+.rs-cases a[aria-current] { color: var(--accent); font-weight: bold; }

@@ -47,10 +47,7 @@
 @media (min-width: 540px) { .tb-scene { grid-template-columns: 204px 1fr; } }
 
 /* ---- 回答の控え（受付の判子） ---- */
-.tb-done { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 24px 14px 14px; margin: 0 2px 22px; box-shadow: 0 4px 0 #ecd9b8, 0 9px 15px #60381315; }
-.tb-done h1 { font-size: 20px; margin: 0; line-height: 24px; letter-spacing: .04em; color: var(--accent); }
-.tb-done p { font-size: 14px; line-height: 24px; margin: 0; overflow-wrap: anywhere; }
-.tb-done img { width: 62px; flex: none; transform: rotate(-11deg); }
+/* 完了画面の伝票（.tb-done）とボタンの並び（.tb-actions）は、2026-12-15 に幹事のページと同じ形にしてなくした（done.html）。見た目の設定も消した */
 
 /* ---- みんなの食卓 ---- */
 .tb-place { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 3px 2px; }
@@ -96,29 +93,18 @@
 @media (min-width: 900px) {
   .tb-page:has(.tb-table section + section) { max-width: 770px; }
   .tb-table:has(section + section) { grid-template-columns: 1fr 1fr; }
-  .tb-page:has(.tb-table section + section) :is(.tb-scene, .tb-done, .tb-head, .tb-share, .tb-info, .tb-close, .tb-actions) { max-width: 480px; margin-inline: auto; }
+  .tb-page:has(.tb-table section + section) :is(.tb-scene, .tb-head, .tb-copy, .tb-link, .tb-info, .tb-close) { max-width: 480px; margin-inline: auto; }
 }
 
 .tb-info { text-align: center; font-size: 14px; line-height: 23px; margin: 21px 0 13px; }
 .tb-net { text-align: center; font-size: 14px; line-height: 22px; margin: 0 0 12px; color: #8a3a1f; font-weight: bold; }
-.tb-actions { display: grid; gap: 12px; }
 
 /* ---- 幹事のページ ---- */
 .tb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .tb-head h1 { font-size: 22px; line-height: 28px; margin: 0; overflow-wrap: anywhere; }
 .tb-head small { font-weight: bold; color: #8c4127; font-size: 13px; letter-spacing: .2em; }
 .tb-badge { background: #e3ecdd; color: #245243; padding: 5px 12px; border-radius: 16px; font-weight: bold; font-size: 14px; white-space: nowrap; }
-.tb-share { padding: 10px 14px 5px; margin: 0 0 12px; box-shadow: 0 4px #edd8b6, 0 8px 13px #72442017; }
-.tb-share summary {
-  display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 5px; cursor: pointer; list-style: none;
-  color: #883b21; font-size: 15px; font-weight: bold; border: 1px solid var(--accent); border-radius: 6px;
-}
-.tb-share summary::-webkit-details-marker { display: none; }
-.tb-share summary::before { content: ""; width: 15px; height: 17px; margin-right: 8px; border: 1px solid; border-radius: 2px; background: repeating-linear-gradient(currentColor 0 1px, transparent 1px 4px) center / 9px 9px no-repeat; }
-.tb-share summary::after { content: "＋"; font-size: 22px; }
-.tb-share details[open] summary::after { content: "−"; }
-.tb-share summary span { flex: 1; text-align: center; }
-.tb-share label { display: block; margin: 12px 0 0; font-size: 14px; font-weight: bold; line-height: 24px; color: var(--muted); }
+/* 幹事のページの「回答用リンクを共有」の札（.tb-share）は、2026-12-16 に main と同じ配置にしてなくした（admin.html）。見た目の設定も消した */
 .tb-url { display: block; width: 100%; background: none; border: 0; border-bottom: 1px dashed #a47d56; font: 14px/24px var(--font-round); color: #534332; margin: 0 0 12px; padding: 0; }
 .tb-feedback { font-size: 13px; line-height: 22px; color: #625346; margin: 6px 0 0; min-height: 22px; }
 .tb-page.is-admin .tb-scene { grid-template-columns: 32% minmax(0, 1fr); padding: 0; margin: 12px auto 4px; }
@@ -143,3 +129,11 @@
 }
 
 .tb-page .visually-hidden, .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---- 回答用リンクのコピー（完了画面）と「自分の回答を直す」（main の adjust.css から写した。2026-12-15） ---- */
+.tb-copy { margin: 0; }
+.tb-copy .tb-url { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.tb-copy .tb-url.is-shown { position: static; width: 100%; height: auto; opacity: 1; pointer-events: auto; margin-bottom: 6px; }
+.tb-copy .tb-feedback:empty { display: none; }
+.tb-link { display: block; width: fit-content; margin: 12px auto 0; padding: 12px 8px; font-size: 14px; font-weight: bold; color: var(--accent); text-align: center; }
+.tb-link--admin { margin: -4px auto 8px; }

@@ -16,9 +16,9 @@
   const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (s) => page.querySelector(s);
   const HEADERS = { Accept: 'application/json', 'ngrok-skip-browser-warning': '1' };
-  // 席の位置。_round_table.html の POSITIONS と同じ（3人からは円の上に等間隔。12/13 夜）
-  const POS = [[], [[50, 50]], [[29, 50], [71, 50]], [[50, 21], [75.1, 64.5], [24.9, 64.5]], [[28.8, 28.8], [71.2, 28.8], [71.2, 71.2], [28.8, 71.2]], [[50, 20], [78.5, 40.7], [67.6, 74.3], [32.4, 74.3], [21.5, 40.7]], [[50, 20], [76, 35], [76, 65], [50, 80], [24, 65], [24, 35]], [[50, 17], [75.8, 29.4], [82.2, 57.3], [64.3, 79.7], [35.7, 79.7], [17.8, 57.3], [24.2, 29.4]], [[50, 17], [73.3, 26.7], [83, 50], [73.3, 73.3], [50, 83], [26.7, 73.3], [17, 50], [26.7, 26.7]], [[50, 15], [72.5, 23.2], [84.5, 43.9], [80.3, 67.5], [62, 82.9], [38, 82.9], [19.7, 67.5], [15.5, 43.9], [27.5, 23.2]], [[50, 14], [71.2, 20.9], [84.2, 38.9], [84.2, 61.1], [71.2, 79.1], [50, 86], [28.8, 79.1], [15.8, 61.1], [15.8, 38.9], [28.8, 20.9]], [[50, 13], [70, 18.9], [83.7, 34.6], [86.6, 55.3], [78, 74.2], [60.4, 85.5], [39.6, 85.5], [22, 74.2], [13.4, 55.3], [16.3, 34.6], [30, 18.9]], [[50, 13], [68.5, 18], [82, 31.5], [87, 50], [82, 68.5], [68.5, 82], [50, 87], [31.5, 82], [18, 68.5], [13, 50], [18, 31.5], [31.5, 18]]];
-  const vase = '';
+  const POS = [[], [[50, 79]], [[29, 50], [71, 50]], [[29, 34], [71, 34], [50, 72]], [[31, 32], [69, 32], [31, 68], [69, 68]],
+    [[34, 23], [66, 23], [20, 53], [80, 53], [50, 77]], [[34, 22], [66, 22], [17, 50], [83, 50], [34, 78], [66, 78]]];
+  const vase = (page.querySelector('.vase') || {}).outerHTML || '';
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // 今の画面にある食卓から、はじめの状態を読む（サーバーが描いたもの）
@@ -29,17 +29,17 @@
   function tables(list) {
     const n = list.length;
     if (!n) return `<section><div class="board round seats0"><div class="surface"></div>${vase}</div></section>`;
-    const count = n > 12 ? Math.ceil(n / 12) : 1;
+    const count = n > 6 ? Math.ceil(n / 6) : 1;
     let start = 0, html = '';
     for (let k = 0; k < count; k++) {
       const size = Math.floor(n / count) + (k < n % count ? 1 : 0);
       html += '<section>' + (count > 1 ? `<h3>テーブル ${k + 1}</h3>` : '')
-        + `<ul class="board round seats${size}${size >= 3 ? ' ring' : ''}${size >= 9 ? ' ring-l' : ''}" aria-label="${count > 1 ? `テーブル ${k + 1} の` : ''}回答の状況">`
+        + `<ul class="board round seats${size}" aria-label="${count > 1 ? `テーブル ${k + 1} の` : ''}回答の状況">`
         + POS[size].map(([x, y], i) => {
           const m = list[start + i];
-          return `<li class="seat${m.done ? ' ok' : ''}" style="left:${x}%;top:${y}%"><i aria-hidden="true">${m.done ? '✓' : '···'}</i><span class="seat-name" title="${esc(m.name)}">${esc(m.name)}</span><small>${m.done ? '回答済み' : '回答中'}</small></li>`;
+          return `<li class="seat${m.done ? ' ok' : ''}" style="left:${x}%;top:${y}%"><i aria-hidden="true">${m.done ? '✓' : '···'}</i><span class="seat-name">${esc(m.name)}</span><small>${m.done ? '回答済み' : '回答中'}</small></li>`;
         }).join('')
-        + `<li class="surface" aria-hidden="true"></li></ul></section>`;
+        + `<li class="surface" aria-hidden="true"></li><li class="tb-vase" aria-hidden="true">${vase}</li></ul></section>`;
       start += size;
     }
     return html;
@@ -47,14 +47,9 @@
 
   function words(list) {
     const { answered, total } = counts(list), ready = total > 0 && answered === total;
-    let talk, info;
-    if (isAdmin) {
-      talk = ready ? 'みんなの希望が<br>そろったね。' : answered === 0 ? 'みんなの回答を<br>待っているよ。' : `あと${total - answered}人だね。<br>もう少し待とうか。`;
-      info = ready ? '✓ 全員の回答がそろいました' : total === 0 ? 'まだ回答がありません' : '回答中　' + list.filter((m) => !m.done).map((m) => esc(m.name) + 'さん').join('、');
-    } else {
-      talk = ready ? 'みんなの希望が<br>そろったね。' : answered === 0 ? 'みんなの回答を<br>待っているよ。' : `あと${total - answered}人だね。<br>もう少し待とうか。`;
-      info = ready ? '✓ 全員の回答がそろいました' : total === 0 ? 'まだ回答がありません' : '回答中　' + list.filter((m) => !m.done).map((m) => esc(m.name) + 'さん').join('、');
-    }
+    // 完了画面も幹事のページと同じことばにする（main と同じ。2026-12-15）
+    const talk = ready ? 'みんなの希望が<br>そろったね。' : answered === 0 ? 'みんなの回答を<br>待っているよ。' : `あと${total - answered}人だね。<br>もう少し待とうか。`;
+    const info = ready ? '✓ 全員の回答がそろいました' : total === 0 ? 'まだ回答がありません' : '回答中　' + list.filter((m) => !m.done).map((m) => esc(m.name) + 'さん').join('、');
     return { answered, total, ready, talk, info };
   }
 
@@ -106,17 +101,35 @@
   const remember = () => { if (!page.dataset.statusUrl) return; try { sessionStorage.setItem(KEY, JSON.stringify(members)); } catch (e) { /* 使えないときは覚えない */ } };
   remember();
 
+  // 幹事：締め切りを送った印（このタブの sessionStorage。会ごと。2026-12-17 本人の決定）
+  // 戻る・進む・読み込み直しで、締め切りの途中のページが新しく読まれても、もう一度押せないようにし、終わったかを確かめる。
+  // サーバーの締め切りは、お店を探し終えてから結果へ移す（1回 5 秒まで、何回か）。CLOSING_LIMIT を過ぎても締め切られていなければ、
+  // 受け付けられなかったとみなして、また押せるように戻す（押せないままにしない。こちらから送り直すことはしない）
+  const PENDING = 'gochimaru-closing:' + page.dataset.statusUrl;
+  const CLOSING_LIMIT = 90000, CLOSING_CHECK = 2000;
+  const pendingSince = () => { try { return Number(sessionStorage.getItem(PENDING)) || 0; } catch (e) { return 0; } };
+  const setPending = (on) => {
+    if (!page.dataset.statusUrl) return;
+    try { if (on) sessionStorage.setItem(PENDING, String(Date.now())); else sessionStorage.removeItem(PENDING); } catch (e) { /* 使えないときは、このページの中だけで防ぐ */ }
+  };
+
   // ---- 状況を見に行く ----
   const EVERY = 5000;
   let wait = EVERY, timer = null, leaving = false, sending = false;
   const net = $('[data-net]');
+  // round：ページを離れるたびに進める。離れる前に始めた問い合わせ・締め切りの返事は、戻ったあとの画面に反映しない（2026-12-16）
+  // seq：問い合わせが重なったとき（画面に戻った・タイマー）、最後のものだけを使う（次の予約が二重にならないように）
+  let round = 0, seq = 0;
   async function poll() {
     clearTimeout(timer);
-    if (leaving || !page.dataset.statusUrl) return; // B_preview（status_url なし）は見に行かない
+    if (leaving || sending || !page.dataset.statusUrl) return; // B_preview（status_url なし）は見に行かない。締め切りの送信中は、送信のほうが結果へ進める
+    const mine = round, token = ++seq;
+    const stale = () => mine !== round || token !== seq || leaving || sending;
     try {
       const res = await fetch(page.dataset.statusUrl, { cache: 'no-store', headers: HEADERS });
       if (!res.ok) throw new Error(res.status);
       const s = await res.json();
+      if (stale()) return;
       net.hidden = true;
       wait = EVERY;
       if (s.closed) return finished();
@@ -131,6 +144,7 @@
         }
       }
     } catch (e) {
+      if (stale()) return;
       net.textContent = '通信がうまくいかないよ。つながりしだい、また確かめるね。';
       net.hidden = false;
       wait = Math.min(wait * 2, 30000);
@@ -140,11 +154,23 @@
   // 締め切られた（結果はもうできている）：できあがりを見せてから、結果画面へ
   function finished() {
     leaving = true;
+    setPending(false);
     const go = () => location.replace(page.dataset.resultUrl);
     if (window.GochiCooking) window.GochiCooking.ready(go); else go();
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
   timer = setTimeout(poll, wait);
+
+  // 戻るボタンで戻ってきたとき（bfcache）（2026-12-16。ChatGPT の確かめ Middish-QA-2.md の4）
+  // - 締め切りの途中・結果へ移る途中だった：同じ URL を GET で読み直し、サーバーの今の状態の画面を出す（締め切られていれば結果へ。POST はくり返さない）
+  // - そうでなければ：締め切りの確かめの窓を閉じ、すぐに状況を確かめ直す（止まっていた見に行く予約は、離れるときに消した）
+  window.addEventListener('pagehide', () => { round++; clearTimeout(timer); });
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    if (leaving || sending) { location.replace(location.href); return; }
+    if (dialog && dialog.open) dialog.close();
+    poll();
+  });
 
   // ---- 参加者：「結果を見る」は、締め切り前なら案内だけ ----
   const resultBtn = $('[data-result-btn]');
@@ -163,7 +189,8 @@
       await navigator.clipboard.writeText(url.value);
       fb.textContent = 'リンクをコピーしました。';
     } catch (e) {
-      url.classList.add('is-shown'); url.focus(); url.select();
+      url.classList.add('is-shown'); // 完了画面ではリンクの文字を隠しているので、出してから選ぶ（main と同じ。2026-12-15）
+      url.focus(); url.select();
       fb.textContent = 'リンクを選びました。コピーして送ってください。';
     }
   });
@@ -175,7 +202,7 @@
     const waitingNames = members.filter((m) => !m.done).map((m) => m.name + 'さん');
     const { answered } = counts(members);
     $('[data-warning]').textContent = waitingNames.length
-      ? `${waitingNames.join('、')}が回答中です。`
+      ? `${waitingNames.join('、')}が回答中です。今の回答は${answered}人分です。`
       : '全員が回答しました。';
   }
   if (dialog && closeForm && typeof dialog.showModal === 'function') {
@@ -191,43 +218,89 @@
       dialog.showModal();
     });
     cancelBtn.addEventListener('click', () => dialog.close());
-    dialog.addEventListener('cancel', (e) => { if (sending) e.preventDefault(); }); // 送っているあいだは Esc で閉じない
-    confirmBtn.addEventListener('click', async () => {
-      if (sending) return; // 二重送信を防ぐ
+    const C = window.GochiCooking;
+    // 締め切りの途中：どのボタンも押せない。調理中の重ね（cooking.js）が「処理中」の表示
+    function lock() {
       sending = true;
       confirmBtn.disabled = cancelBtn.disabled = true;
       $('[data-close]').disabled = true;
       confirmBtn.setAttribute('aria-busy', 'true');
       err.hidden = true;
-      const C = window.GochiCooking, since = performance.now();
+    }
+    // うまくいかなかった：押せるように戻して、確かめの窓で知らせる（文言は今までのもの）
+    function fail(server) {
+      setPending(false);
+      if (C) C.stop();
+      sending = false;
+      confirmBtn.disabled = cancelBtn.disabled = false;
+      confirmBtn.removeAttribute('aria-busy');
+      $('[data-close]').disabled = members.every((m) => !m.done);
+      err.textContent = server
+        ? 'うまく献立が作れなかったよ。回答はそのまま残っています。もう一度ためしてね。'
+        : 'うまく届かなかったよ。もう一度ためしてね。';
+      err.hidden = false;
+      warn();
+      if (!dialog.open) dialog.showModal();
+      confirmBtn.focus();
+      poll();
+    }
+    // 締め切りを送ったが、返事を受け取れなかった（通信が切れた・ページを離れて戻った）：送り直さずに、状況（status_url）で確かめる
+    async function settle() {
+      const since = pendingSince();
+      if (!since || Date.now() - since >= CLOSING_LIMIT || Date.now() < since) { setPending(false); return false; }
+      lock();
+      if (C && !document.querySelector('dialog.ck-overlay[open]')) C.start();
+      const mine = round;
+      while (Date.now() - since < CLOSING_LIMIT) {
+        await later(CLOSING_CHECK);
+        if (mine !== round) return true; // 離れた：戻ったときに、また確かめる
+        try {
+          const res = await fetch(page.dataset.statusUrl, { cache: 'no-store', headers: HEADERS });
+          if (!res.ok) continue;
+          const st = await res.json();
+          if (mine !== round) return true;
+          if (st.closed) {
+            if (C) await later(Math.max(0, C.minimum - (Date.now() - since)));
+            if (mine !== round) return true;
+            sending = false;
+            finished();
+            return true;
+          }
+        } catch (e) { /* つながらない：時間内は確かめ続ける */ }
+      }
+      if (mine === round) fail(false);
+      return true;
+    }
+    dialog.addEventListener('cancel', (e) => { if (sending) e.preventDefault(); }); // 送っているあいだは Esc で閉じない
+    confirmBtn.addEventListener('click', async () => {
+      if (sending || pendingSince()) return; // 二重送信を防ぐ（ほかの読み込みで送った途中も）
+      lock();
+      setPending(true);
+      const mine = round, since = performance.now();
       dialog.close();
       if (C) C.start();
       try {
         // app.py の close() は、結果まで作ってから結果画面へ移す（リダイレクト）。fetch はその行き先まで読む
         const res = await fetch(closeForm.action, { method: 'POST', headers: { Accept: 'text/html', 'ngrok-skip-browser-warning': '1' } });
+        if (mine !== round) return; // 離れているあいだに返ってきた：戻ったときに読み直す（上の pageshow）
         if (!res.ok) throw Object.assign(new Error(res.status), { server: true });
         leaving = true;
-        if (!res.redirected) { closeForm.submit(); return; } // B_preview：送った値を見せる画面
+        if (!res.redirected) { setPending(false); closeForm.submit(); return; } // B_preview：送った値を見せる画面
         // 回答した人がいなかった（幹事のページへ戻された）：そのまま読み込み直す
-        if (!/\/result$/.test(new URL(res.url).pathname)) { location.replace(res.url); return; }
+        if (!/\/result$/.test(new URL(res.url).pathname)) { setPending(false); location.replace(res.url); return; }
+        setPending(false);
         if (C) {
           await later(Math.max(0, C.minimum - (performance.now() - since)));
+          if (mine !== round) return;
           C.ready(() => location.replace(res.url));
         } else location.replace(res.url);
       } catch (e) {
-        if (C) C.stop();
-        sending = false;
-        confirmBtn.disabled = cancelBtn.disabled = false;
-        confirmBtn.removeAttribute('aria-busy');
-        $('[data-close]').disabled = members.every((m) => !m.done);
-        err.textContent = e.server
-          ? 'うまく献立が作れなかったよ。回答はそのまま残っています。もう一度ためしてね。'
-          : 'うまく届かなかったよ。もう一度ためしてね。';
-        err.hidden = false;
-        dialog.showModal();
-        confirmBtn.focus();
-        poll();
+        if (mine !== round) return;
+        if (e.server) { fail(true); return; } // サーバーが失敗を返した：締め切られていない
+        settle(); // 届いたか分からない：送り直さずに確かめる
       }
     });
+    // ページを読んだとき（戻る・進む・読み込み直し）：締め切りの途中なら、押せないまま確かめる
+    settle();
   }
 })();

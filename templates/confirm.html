@@ -1,88 +1,136 @@
 {% extends "base.html" %}
-{% import "_dishes.html" as dishes %}
-{% import "_usagi.html" as chara %}
-{% import "_steps.html" as progress %}
 {% import "_pomu.html" as pomu %}
+{% import "_steps.html" as progress %}
+{#- 好みの確認（ラボの最終版＝確定デザイン 2026-12-13。2026-12-15 本人の決定で、作業場所の確認画面にした）
+    元：デザインラボ 07-prototypes/interactions/2026-12-13_claude_full-flow/templates/confirm.html（見本 06-screens/05-confirm/proposals/2026-12-13_chatgpt_confirm/）
+    試作は1枚の HTML なので、base.html を使う形に書き直した。見た目と動きは static/confirm-sheet.css・confirm-plates.css・confirm-sheet.js（試作の kit から写した）
+    - app.py から今渡っている値：genres [{code, name, rating, estimated, basis}]・back_url（main と同じ。app.py は変えない）
+    - A への提案の値（渡っていなくても動く）：memo（注文メモ帳。チャットと同じ）
+    - 回答から／推定：estimated で分ける。送る値：rating_<ジャンルコード> に -2〜2（今と同じ）。送り先はこのページ（POST → 完了画面）
+    - ポムは、チャットと同じ部品（_pomu.html）を同じ場所に置く。calm の切り替えで、チャットからその場に残る
+    - 料理の絵は static/img/dishes/（試作の絵を 128px に縮めたもの。app.py がページに埋め込むので軽くした）
+    前の案（表情カード：_usagi.html、お皿：confirm_plate.html・confirm_face.html・_dishes.html）は、使わないが残している -#}
+{%- set levels = [
+  (-2, "避けたい", "今日はやめておこうか。", "avoid"),
+  (-1, "やや避けたい", "ちょっと気分じゃないかも。", "dislike"),
+  (0, "普通", "どっちでもいいよ。", "neutral"),
+  (1, "やや食べたい", "けっこう好きかも。", "like"),
+  (2, "食べたい", "それ、食べたいな。", "love"),
+] -%}
+{%- macro row(g) %}
+{%- set r = g.rating | int %}
+{%- set now = levels | selectattr(0, "equalto", r) | first %}
+        <section class="cs-row{% if g.estimated %} guess{% endif %}" data-code="{{ g.code }}" data-init="{{ r }}" data-estimated="{{ 1 if g.estimated else 0 }}" aria-labelledby="cs-name-{{ g.code }}">
+          <div class="cs-head">
+            <i class="cs-dish" aria-hidden="true"><img class="cs-meal" src="{{ url_for('static', filename='img/dishes/dish-' ~ g.code ~ '.png') }}" alt="" width="49" height="49"></i>
+            <div>
+              <h2 id="cs-name-{{ g.code }}">{{ g.name }}<small class="cs-badge">{{ "推定" if g.estimated else "回答から" }}</small></h2>
+              <div class="cs-voice"><i class="cs-cut"><img src="{{ url_for('static', filename='img/pomu/pomu-face-' ~ now[3] ~ '.png') }}" alt="ポム" width="400" height="400"></i><p aria-live="polite">{{ now[2] }}</p></div>
+            </div>
+          </div>
+          <fieldset class="cs-pick">
+            <legend class="visually-hidden">{{ g.name }}</legend>
+            {%- for value, label, line, face in levels %}
+            <label><input type="radio" name="rating_{{ g.code }}" value="{{ value }}"{% if r == value %} checked{% endif %}><span><i class="cs-cut"><img src="{{ url_for('static', filename='img/pomu/pomu-face-' ~ face ~ '.png') }}" alt="" width="400" height="400" decoding="async"></i>{{ label | replace("やや", "やや<br>") | safe }}</span></label>
+            {%- endfor %}
+          </fieldset>
+        </section>
+{%- endmacro -%}
+{%- set groups = namespace(listed=[], guessed=[], neutral=[]) -%}
+{%- for g in genres -%}
+  {%- if g.rating | int == 0 %}{% set groups.neutral = groups.neutral + [g] -%}
+  {%- elif g.estimated %}{% set groups.guessed = groups.guessed + [g] -%}
+  {%- else %}{% set groups.listed = groups.listed + [g] %}{% endif -%}
+{%- endfor %}
 {% block title %}確認｜Middish{% endblock %}
-{% block content %}
-{# 確認画面（案3：キャラクターの表情で5段階を表す）。送る値は rating_<ジャンルコード> に 2〜-2。
-   表情はキャラクター「ポム」（_usagi.html、素材は static/img/pomu/）。絵を差し替えるときは素材管理.md の手順で。
-   予備案（案1：お皿を手前・奥に動かす）は confirm_plate.html #}
-{{ chara.usagi_symbols() }}
-{{ progress.steps(3) }}
-<div class="cf-chef">{{ pomu.pomu("listening") }}<p class="cf-say"><span class="visually-hidden">ポム：</span>チャットの答えから、好みをまとめたよ。違っていたら、ポムの顔をタップして直してね。</p></div>
-<h1>好みの確認</h1>
-<p class="lead">チャットの回答から、ジャンルごとの好みをまとめました。違っていたら、ポムの顔をタップして直してください。</p>
-
-{# ジャンルを3つに分けて並べる（全部を答えてもらう画面に見えないように）
-   1. チャットで答えたもの（推定でなく、普通でもない）
-   2. 推定で付いたもの（普通でない）
-   3. 普通のもの：「そのほかのジャンル」にたたむ。たたんでも選択肢はフォームの中にあるので、全ジャンル分を送る #}
-{% set groups = namespace(answered=[], guessed=[], neutral=[]) %}
-{% for g in genres %}
-  {% if g.rating | int == 0 %}{% set groups.neutral = groups.neutral + [g] %}
-  {% elif g.estimated %}{% set groups.guessed = groups.guessed + [g] %}
-  {% else %}{% set groups.answered = groups.answered + [g] %}{% endif %}
-{% endfor %}
-
-<form method="post">
-  {% if groups.answered or groups.guessed %}
-  <h2 class="section-title">あなたの好み</h2>
-  {% for g in groups.answered + groups.guessed %}{{ genre_card(g) }}{% endfor %}
-  {% else %}
-  <p class="muted">チャットからは、はっきりした好みは読み取れませんでした。気になるジャンルがあれば、下から直してください。</p>
-  {% endif %}
-
-  {% if groups.neutral %}
-  {# 好みが1つも読み取れなかったときは、最初から開いておく #}
-  <details class="more-genres"{% if not (groups.answered or groups.guessed) %} open{% endif %}>
-    <summary>そのほかのジャンル（普通：{{ groups.neutral | length }}件）</summary>
-    {% for g in groups.neutral %}{{ genre_card(g) }}{% endfor %}
-  </details>
-  {% endif %}
-
-  <p class="legend"><span class="badge">推定</span> は、答えていないジャンルをアプリが推定した評価です。</p>
-  {# 送信ボタンは画面の下に固定し、長い一覧の途中でも押せるようにする #}
-  <div class="submit-bar">
-    <button type="submit" class="btn btn-primary">この内容で送信</button>
-  </div>
-</form>
+{#- calm：チャットから確認へは、ページを滑らせず、ポム・吹き出し・進み具合をその場に置いたまま入れ替える（ラボの最終版の動き。2026-12-15 本人の決定） #}
+{% block vt %}calm{% endblock %}
+{% block header_class %} nb-header{% endblock %}
+{% block header_extra %}
+{%- if memo is defined %}
+    <a class="nb-book-open" href="#memo-book" aria-haspopup="dialog" aria-controls="memo-book">
+      <svg viewBox="0 0 26 32" fill="none" aria-hidden="true"><g transform="rotate(-6 13 16)"><rect x="3" y="4" width="21" height="26" rx="3" fill="#b45b38"/><rect x="5" y="3" width="18" height="25" rx="2" fill="#fff6dc" stroke="#a9512f"/><path d="M3 8h5M3 14h5M3 20h5M3 25h5M11 10h8M11 15h8M11 20h6" stroke="#9c482d" stroke-width="1.6" stroke-linecap="round"/></g></svg>
+      注文メモ帳<span class="nb-tally"><span class="visually-hidden">（</span>{{ memo | length }}<span class="visually-hidden">件）</span></span>
+    </a>
+{%- endif %}
 {% endblock %}
+{% block main_class %} nb-main cs-page{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='scenes.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='notebook.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='confirm-plates.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='confirm-sheet.css') }}">
+  <script src="{{ url_for('static', filename='story.js') }}"></script>
+  <script src="{{ url_for('static', filename='notebook.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='confirm-sheet.js') }}" defer></script>
+  <noscript><style>.nb-book { display: block; position: static; inset: auto; margin: 32px auto 0; box-shadow: none; } .nb-book__close { display: none; }</style></noscript>
+{% endblock %}
+{% block content %}
+{{ progress.steps(3) }}
+{#- 受け取るポム（送信の場面）の絵。confirm-sheet.js がここから写す #}
+<template data-pomu="listening">{{ pomu.pomu("listening") }}</template>
+<div class="nb-chat nb-confirm" data-confirm-scene>
+  <section class="nb-scene" aria-label="ポム">
+    {#- ポムの絵は、チャット（notebook.js）・ラボの最終版と同じく、まわりの余白を切って大きく見せる（viewBox 65 22 270 342。2026-12-15） #}
+    <div class="order-stage nb-plate vt-pomu" aria-hidden="true">{{ pomu.pomu("asking") | replace('viewBox="0 0 400 400"' | safe, 'viewBox="65 22 270 342"' | safe, 1) }}</div>
+    <div class="nb-milk" tabindex="0" role="button" aria-label="ポムのせりふを、すぐに全部出す">
+      <b class="nb-tag" aria-hidden="true">ポム</b>
+      <p class="nb-lines" data-story data-story-speed="fast"><span class="visually-hidden">ポム：</span><span class="tele"><span>こんな感じに</span></span><span class="tele"><span>まとめてみたよ。</span></span><span class="tele"><span>合っているかな？</span></span></p>
+    </div>
+  </section>
 
-{# ジャンル1つ分のカード。5段階：（値、名前、ひとこと）。
-   表情とひとことは、ポムがユーザーの気持ちを代わりに言うもの（ユーザーへの評価や態度ではない。キャラ＿ポム.md）。
-   話し方は穏やかに、「！」を使わない #}
-{% macro genre_card(g) %}
-  {% set levels = [
-    (-2, "避けたい", "今日はやめておこうか。"),
-    (-1, "やや避けたい", "ちょっと気分じゃないかも。"),
-    (0, "普通", "どっちでもいいよ。"),
-    (1, "やや食べたい", "けっこう好きかも。"),
-    (2, "食べたい", "それ、食べたいな。"),
-  ] %}
-  <fieldset class="card rating face-card{% if g.estimated %} is-estimated{% endif %}">
-    <legend class="rating-title">
-      {{ g.name }}
-      {% if g.estimated %}<span class="badge">推定</span>{% endif %}
-    </legend>
-    {# 反応（飾り）：お皿と、選んだ段階の表情・ひとこと #}
-    <div class="reaction" aria-hidden="true">
-      <span class="face-plate">{{ dishes.DISHES.get(g.code, dishes.DEFAULT_DISH) }}</span>
-      <span class="face-char">
-        {% for value, label, line in levels %}<span class="lv{{ value }}">{{ chara.usagi(value) }}</span>{% endfor %}
-      </span>
-      <span class="face-say">
-        {% for value, label, line in levels %}<span class="lv{{ value }}">{{ line }}</span>{% endfor %}
-      </span>
+  {%- if back_url %}
+  <form method="post" action="{{ back_url }}" class="chat-back cs-back"><button type="submit" class="chat-back__btn">‹ チャットに戻る</button></form>
+  {%- endif %}
+
+  <form method="post" action="" class="cs-form" id="cs-sheet">
+    <div class="cs-title"><h1>好みの確認</h1><span class="cs-changed">全{{ genres | length }}ジャンル</span></div>
+    <p class="cs-lead">今の気持ちに近いポムの顔を選んでね。</p>
+    <p class="cs-explain"><span><i aria-hidden="true"></i>回答から</span><span><i class="blue" aria-hidden="true"></i>推定（回答から予想）</span></p>
+    <div class="cs-listed">
+      {#- 見本と同じく、それぞれ好きな順（食べたい → 避けたい）。同じ評価はジャンルコード順 #}
+      {%- for g in (groups.listed | sort(attribute='rating', reverse=true)) + (groups.guessed | sort(attribute='rating', reverse=true)) %}{{ row(g) }}{% endfor %}
     </div>
-    <div class="rating-row">
-      {% for value, label, line in levels %}
-      <label class="rating-choice level{{ value }}">
-        <input type="radio" name="rating_{{ g.code }}" value="{{ value }}"
-               {% if g.rating | int == value %}checked{% endif %}>
-        <span>{{ chara.usagi(value, "face") }}{{ label }}</span>
-      </label>
-      {% endfor %}
-    </div>
-  </fieldset>
-{% endmacro %}
+    {%- if groups.neutral %}
+    {#- 好みが1つも読み取れなかったときは、最初から開いておく（アプリの今の確認画面と同じ） #}
+    <details class="cs-more"{% if not (groups.listed or groups.guessed) %} open{% endif %}>
+      <summary>そのほかのジャンル（{{ groups.neutral | length }}件）</summary>
+      <div class="cs-others">
+        {%- for g in groups.neutral %}{{ row(g) }}{% endfor %}
+      </div>
+    </details>
+    {%- endif %}
+    <p class="cs-notice" role="status"></p>
+    {#- 送信ボタンは画面の下に留める（見本と同じ） #}
+    <div class="cs-foot"><button type="submit" class="btn btn-primary cs-send">この内容で送信</button></div>
+  </form>
+</div>
+
+{#- 送信の場面：注文票がポムへ渡り、送信が成功してから「受付」の判子が出る。
+    見本の receiptDemo と同じ見た目。見本の「620ms 後に成功」の代わりに、本当の送信の結果を待つ -#}
+<dialog class="cs-receipt" id="cs-receipt" aria-labelledby="cs-msg">
+  <p class="cs-msg" id="cs-msg" aria-live="polite"></p>
+  <div class="cs-receiver"><span class="pomu" data-state="listening" aria-hidden="true"></span></div>
+  <div class="ticket cs-ticket"><strong>本日のご注文</strong><div class="cs-summary"></div><div class="cs-seal"><img src="{{ url_for('static', filename='img/scenes/stamp-uketsuke.png') }}" alt="受付" width="88" height="88"></div></div>
+  <a class="btn btn-primary cs-next" href="" hidden>完了画面へ進む</a>
+  <button type="button" class="btn cs-retry" hidden>確認画面に戻る</button>
+</dialog>
+
+{%- if memo is defined %}
+<dialog class="nb-book" id="memo-book" aria-labelledby="memo-book-title">
+  <header class="nb-book__head">
+    <h2 id="memo-book-title">注文メモ帳 <span class="nb-book__total">{{ memo | length }}件</span></h2>
+    <button type="button" class="nb-link nb-book__close">とじる ×</button>
+  </header>
+  {%- if memo %}
+  <ol class="nb-book__list">
+    {%- for m in memo %}
+    <li class="chat-slip"><p class="chat-slip__label"><span>{{ m.label }}</span><span>No. {{ "%02d" | format(loop.index) }}</span></p><p class="chat-slip__line">{{ m.text }}</p></li>
+    {%- endfor %}
+  </ol>
+  {%- else %}
+  <p class="nb-book__empty">まだメモはないよ。</p>
+  {%- endif %}
+</dialog>
+{%- endif %}
+{% endblock %}

@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 {% import "_pomu.html" as pomu %}
+{#- トップ（2026-12-15）：ota-kai main（A 大森が 12/13 に調整）の形にした。お店の入り口 ⇄ 予約票 を、その場で入れ替える（static/top.js）。
+    使い方はポップアップ。予約票の下の机にベル（押すと鳴ってから送る）。
+    予約票だけは、前の B の画面の見た目（.ticket・「予約票」・罫線・鉛筆。order.css）のまま。送る値・URL は変えていない
+    取り込み元：ota-kai origin/main の templates/top.html・static/top.css・static/top.js -#}
 {% block title %}レストラン Middish{% endblock %}
 {% block head %}
   <link rel="stylesheet" href="{{ url_for('static', filename='top.css') }}">
@@ -76,6 +80,9 @@
 
   <section class="tp-seat" id="seat" aria-labelledby="seat-title">
     <a class="tp-back" href="#" data-go="door"><span aria-hidden="true">←</span> もどる</a>
+    {#- ベルの画面：ラボの最終版（あいさつのベルの画面）と同じく、カウンターの後ろでポムが仕込みをしていて、湯気が上がる（2026-12-15） #}
+    <div class="tp-cook" aria-hidden="true">{{ pomu.pomu("greeting") }}</div>
+    <div class="tp-mist" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="tp-chef">
       <p class="tp-title">グループ名を入れて、ベルを鳴らそう</p>
       <div class="tp-bell" aria-hidden="true">
@@ -84,13 +91,20 @@
       </div>
     </div>
     <div class="tp-counter tp-counter--seat">
-      <form action="/groups" method="post" class="tp-ticket">
-        <h2 class="tp-ribbon" id="seat-title">予約票</h2>
+      <form action="/groups" method="post" class="ticket tp-ticket-old">
+        <div class="ticket-head"><h2 class="order-title" id="seat-title">予約票</h2></div>
+        <div class="ticket-row">
         <label for="group_name" class="label">グループ名</label>
-        <input type="text" id="group_name" name="group_name" class="input" required maxlength="30" pattern=".*\S.*"
-               data-error-msg="グループ名を入れてください" data-error-id="group-name-error">
+        {#- pattern：空白だけの名前は受け付けない。長さの上限は30文字 #}
+        <input type="text" id="group_name" name="group_name" class="input"
+               placeholder="例：ゼミの打ち上げ" required
+               maxlength="30" pattern=".*\S.*"
+               data-error-msg="名称を入力してください" data-error-id="group-name-error">
+        <span class="ticket-check" aria-hidden="true">✓</span>
         <p id="group-name-error" class="error" hidden></p>
-        <button type="submit" class="tp-btn">グループを作成</button>
+        </div>
+        <button type="submit" class="btn btn-primary">作成する</button>
+        <img class="ticket-pencil" src="{{ url_for('static', filename='img/scenes/prop-order-ticket-pencil.png') }}" alt="" aria-hidden="true">
       </form>
     </div>
   </section>

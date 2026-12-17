@@ -68,6 +68,7 @@
     <div class="nb-stack">
       {#- 文の欄と送信ボタンを、選択肢より先に書く（Enter キーで送るとき、ブラウザはフォームの中で最初の送信ボタンを使うため） #}
       <form method="post" class="chat-input ticket nb-order" id="nb-order">
+        {#- リボン「注文票」（main と同じ。見出しと番号は restore.css で出さない。2026-12-15） #}
         <p class="md-ribbon" aria-hidden="true">注文票</p>
         <div class="nb-print"><p class="order-title">本日のご注文</p>{% if memo is defined %}<span class="nb-num">No. {{ "%02d" | format(memo | length + 1) }}</span>{% endif %}</div>
         <p class="nb-note"><span>ご注文をどうぞ</span></p>
@@ -76,12 +77,12 @@
         <div class="nb-field">
           <label for="nb-words" class="input-caption">{{ "食べたいもの" if mode == "food" else "避けたいもの" }}</label>
           <textarea id="nb-words" name="text" class="input chat-text" rows="1" maxlength="200"
-                    autocomplete="off"
+                    placeholder="{{ placeholder if mode == 'food' else '例：辛いもの' }}" autocomplete="off"
                     data-chat-text data-error-id="chat-error" aria-describedby="chat-error"></textarea>
         </div>
         <p id="chat-error" class="error nb-error" role="alert" hidden>{{ "ことばで教えてくれる？ ボタンでも選べるよ。" }}</p>
         <div class="nb-actions">
-          <button type="submit" class="btn btn-primary btn-send nb-send">送信</button>
+          <button type="submit" class="btn btn-primary btn-send nb-send">送る</button>
           {%- if mode == "food" %}
           <button type="submit" name="button" value="なんでもいい" class="nb-btn nb-any" data-offer-menu>特にない</button>
           {%- else %}
@@ -113,7 +114,7 @@
         {%- else %}
         <div class="nb-single">
           {%- for b in buttons %}
-          <button type="submit" name="button" value="{{ b }}" class="nb-btn{% if b in ("どれでもいい", "なんでもいい") %} nb-none{% endif %}">{% if b in ("どれでもいい", "なんでもいい") %}特にない{% else %}{% for p in b.split("・") %}{{ p }}{% if not loop.last %}・<wbr>{% endif %}{% endfor %}{% endif %}</button>
+          <button type="submit" name="button" value="{{ b }}" class="nb-btn{% if b in ("どれでもいい", "なんでもいい") %} nb-none{% endif %}">{% for p in b.split("・") %}{{ p }}{% if not loop.last %}・<wbr>{% endif %}{% endfor %}</button>
           {%- endfor %}
         </div>
         {%- if mode == "pick_one" %}
@@ -122,7 +123,7 @@
           <div class="nb-field">
             <label for="nb-words" class="input-caption">添えることば（札を押すと、いっしょに届くよ）</label>
             <textarea id="nb-words" name="text" class="input chat-text" rows="1" maxlength="200"
-                      autocomplete="off" data-chat-text data-error-id="chat-error"></textarea>
+                      placeholder="ひとことあれば、ここに" autocomplete="off" data-chat-text data-error-id="chat-error"></textarea>
           </div>
         </details>
         <p id="chat-error" class="error nb-error" role="alert" hidden>札を1つ選んでね。</p>

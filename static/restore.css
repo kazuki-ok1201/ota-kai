@@ -1,0 +1,106 @@
+/* 前の B の画面に、ota-kai main（A 大森が 12/13 に調整した middish.css・adjust.css）の見た目のうち、
+   本人が「取り入れる」と決めたものだけを重ねる（デザインラボ。2026-12-15）。
+   base.html で、ほかの CSS と各画面の CSS のあとに読む。元に戻すときは、このファイルの該当の節を消す。
+   決めたこと：00-management/PROPOSALS.md の P-01、07-prototypes/interactions/2026-12-15_claude_old-vs-main/CHOICES.md
+   取り入れないもの：陰影・罫線・ミシン目・めくれをなくすこと（紙は白にしたうえで残す）、✓ の判子をなくすこと、進み具合とポムの場面を小さくすること */
+
+/* ---- 1. 文字の色：本文だけ黒に近い色（main と同じ #2b2724）。うすい文字（--muted）とほかの色は前のまま ---- */
+:root { --text: #2b2724; --radius: 12px; --frame: #EAD9C2; }
+body { color: var(--text); }
+
+/* ---- 2. ボタン：主ボタン＝塗り、ほかのボタン＝白地に 2px の線と太字。角は 12px（main と同じ） ---- */
+.btn, .nb-btn, .tb-btn, .tp-btn, .tb-close button, .gt-btn, #gt-bell span { border-radius: var(--radius) !important; }
+.btn-primary, .tp-btn, .tb-btn.primary { background: var(--accent) !important; color: #fff !important; border: 2px solid var(--accent) !important; }
+.btn-primary:disabled { background: var(--border) !important; border-color: var(--border) !important; color: var(--muted) !important; }
+.nb-any, .tb-btn:not(.primary), .btn-secondary { background: #fff !important; color: var(--accent) !important; border: 2px solid var(--accent) !important; font-weight: bold !important; }
+.tb-btn:not(.primary):disabled { color: var(--muted) !important; border-color: #cfb493 !important; }
+
+/* ---- 3. 選ぶもの（お品書き・気分・主食・雰囲気・予算）：左に丸。選ぶと丸が塗られて、線が赤（main と同じ） ---- */
+.nb-single .nb-btn, .nb-tags .menu-tag span, .nb-slip .choice span {
+  position: relative; display: flex !important; align-items: center; justify-content: flex-start !important; gap: 8px;
+  padding: 0 10px 0 36px !important; border: 2px solid var(--frame) !important; border-radius: var(--radius) !important;
+  background: #fff !important; color: var(--text) !important; font-weight: normal !important; text-align: left !important;
+}
+.nb-single .nb-btn::before, .nb-tags .menu-tag span::before, .nb-slip .choice span::before {
+  content: "" !important; position: absolute; left: 10px; top: 50%; width: 18px !important; height: 18px !important; margin-top: -9px;
+  border: 2px solid #B9A58E !important; border-radius: 50% !important; background: #fff !important; box-sizing: border-box;
+}
+.nb-tags .menu-tag input:checked + span, .nb-slip .choice input:checked + span, .nb-single .nb-btn:active {
+  border-color: var(--accent) !important; font-weight: bold !important; padding-left: 36px !important;
+}
+.nb-tags .menu-tag input:checked + span::before, .nb-slip .choice input:checked + span::before, .nb-single .nb-btn:active::before {
+  border-color: var(--accent) !important; background: radial-gradient(circle, var(--accent) 0 4px, #fff 4.5px) !important; color: transparent !important;
+}
+.nb-tags .menu-tag input:checked + span::after, .nb-slip .choice input:checked + span::after { content: none !important; }
+.nb-single .nb-btn:hover { box-shadow: none; border-color: var(--accent) !important; }
+/* 「どれでもいい」「なんでもいい」：ほかの選択肢と見分けがつくよう、点線の枠と薄い地（文字は変えない） */
+.nb-single .nb-btn.nb-none { border-style: dashed !important; background: #faf6f0 !important; }
+
+/* ---- 4. ポムをまっすぐ（asking・thinking の傾きをやめる。聞き返しの首かしげは残す） ---- */
+.pomu[data-state="asking"] .pomu-root, .pomu[data-state="thinking"] .pomu-root { transform: none; }
+
+/* ---- 5. 注文票（受付・チャット）：カードの上のリボンに「注文票」。見出し・宛名・番号は出さない（main と同じ） ---- */
+#nb-order, #order-form { position: relative; overflow: visible !important; margin-top: 22px !important; }
+/* めくれた角の切り抜きは残したまま、上だけリボンが出るように広げる */
+.nb-order.ticket { clip-path: polygon(0 -40px, 100% -40px, 100% calc(100% - var(--curl)), calc(100% - var(--curl)) 100%, 0 100%); padding-top: 26px; }
+.md-ribbon { position: absolute; left: 50%; top: -18px; transform: translateX(-50%); margin: 0; padding: 6px 26px; line-height: 1.5; background: var(--accent); color: #fff; font-size: 17px; font-weight: bold; letter-spacing: .12em; text-align: center; border-radius: 4px; white-space: nowrap; z-index: 3; }
+.nb-order > .nb-print, .nb-slip > .nb-print, .nb-form .nb-to, #order-form > .nb-to { display: none !important; }
+#nb-order > .md-ribbon + * { margin-top: 0 !important; }
+#nb-order > .nb-note { display: none !important; }
+/* ちぎって渡す伝票（notebook.js が注文票を写して作る）にはリボンを出さない */
+.nb-tear .md-ribbon { display: none; }
+
+/* ---- 6. 「続きから答える」は、呼ばれたとき（ベルの画面のリンク・入力エラー）だけ出す（main と同じ） ---- */
+.js .nb-resume:not(.is-called):not([data-resume-focus]) { display: none; }
+
+/* ---- 7. 完了・幹事のページ：上の見出し（幹事のページ・グループ名）と「回答中 〇〇さん」は出さない（食卓で分かる。main と同じ） ---- */
+.tb-head { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tb-info[data-info] { display: none !important; }
+.tb-note { margin: 6px 0 !important; font-size: 13px !important; color: var(--muted) !important; font-weight: normal !important; text-align: center; }
+
+/* ---- 8. 献立を考え中：文字を四角で囲まない（開いたときに文字へ移すフォーカスの枠を出さない。main と同じ） ---- */
+.ck-overlay, .ck-overlay:focus, .ck-line:focus, .ck-line:focus-visible { outline: none !important; }
+
+/* ---- 9. 1画面に収める（390×700 を目安。375×667 でも確かめる）。進み具合とポムの場面は小さくしない ---- */
+.site-footer { padding: 2px 12px 4px; font-size: 10px; }
+/* 完了・幹事のページ：食卓を少し小さく、下のあきを詰める（ポムの場面と進み具合はそのまま） */
+.tb-page { padding-bottom: 6px; }
+.round { width: 236px; height: 236px; }
+.board.seats5, .board.seats6 { width: 268px; }
+.tb-place { margin-top: 4px; }
+.tb-place h2 { font-size: 17px; }
+.tb-copy { margin-top: 6px; }
+.tb-link { margin-top: 2px; padding: 10px 8px; }
+.tb-page.is-admin .tb-scene { margin: 6px auto 0; }
+.tb-close { margin: 6px 0 0; }
+/* 食卓を小さくした分、席（皿・名前・回答済み）も小さくして、上下の席が重ならないようにする */
+.round .seat { font-size: 14px; line-height: 18px; }
+.round .seat i { width: 46px; height: 40px; margin-bottom: 2px; }
+.round .seat small { font-size: 11px; line-height: 15px; }
+/* 注文票・チャット：罫線の間を 24px → 20px にして、欄・選択肢・ボタンを罫線にそろえたまま詰める。行のあいだも少し詰める */
+.nb-main { padding-bottom: 6px; }
+.nb-scene { padding: 4px 0 6px; }
+.nb-stack { margin: 4px 0 6px; }
+.nb-order.ticket { --line: 20px; padding-bottom: 14px; padding-top: 22px; }
+.nb-slip .ticket-row { padding-top: 8px; }
+.nb-slip .ticket-row:first-of-type { padding-top: 4px; }
+.nb-slip.ticket .btn.nb-next { margin-top: 16px; }
+.nb-order.ticket .choice-row { gap: 10px; }
+.nb-order.ticket :is(.nb-single, .nb-tags, .nb-actions, .nb-menu__actions) { row-gap: 10px; }
+.nb-order.ticket .nb-actions, .nb-order.ticket .nb-single { margin-top: 14px; }
+.nb-order.ticket :is(.input, .nb-btn, .btn, .choice span, .menu-tag span) { min-height: 44px; }
+/* トップの予約票：机の上の余白を少し詰める（375×667 で下が切れないように） */
+.tp-counter--seat { padding-top: 62px; }
+
+/* ---- 伝票の中だけスクロールする（2026-12-17 本人の決定：見比べ 07-prototypes/interactions/2026-12-17_claude_fit-and-weight の案 c）----
+   注文票・チャット・確認：進み具合とポムの場面は上に止め、伝票（注文票・チャットの伝票・確認の札）の中だけが動く。ページ全体は動かない。
+   キーボードが出ても、ポムと進み具合が見えたままになる。あいさつ（html.gt-on。全面の場面）のあいだは効かせない。結果画面は伝票がないので今のまま */
+html:not(.gt-on):has(body > main.nb-main) { overflow: hidden; height: 100%; }
+html:not(.gt-on) body:has(> main.nb-main) { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+html:not(.gt-on) body:has(> main.nb-main) > main.nb-main { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; }
+.nb-main > .nb-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* position: relative：中の見えない部品（位置を決めたラジオボタンなど）が箱の外へ出て、ページが長くならないように */
+.nb-chat > .nb-answer, .nb-confirm > .cs-form { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
+/* 伝票のめくれ・影が横に少し出るので、横には動かさない（横のスクロールバーが出ないように）。スクロールバーは細く */
+.nb-chat > .nb-answer, .nb-confirm > .cs-form { overflow-x: hidden; scrollbar-width: thin; padding-inline: 6px; margin-inline: -6px; }
+.nb-chat > .nb-answer { padding-bottom: 8px; }

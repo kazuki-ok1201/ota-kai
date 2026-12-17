@@ -1,29 +1,23 @@
 /* （担当：B 小出）全画面で読む */
-/* ボタンで場面が切り替わる（ページをまたぐ版）
-   参考サイトのスクロールの動きを、ボタンやリンクで次の画面へ移るときに使う。
-   - 今の画面が上へ出ていく（だんだん速く）→ 出きってから、次の画面が下から入る（だんだん遅く）
-   - 次の画面の見出し・カードなどは、画面より遅れて追いつく（vt.js が .vt-layer を付ける）
-   - ポム（.vt-pomu）は画面をまたいで残り、次の画面の位置と大きさへ移る。片方の画面にしかいないときは、画面といっしょに動く
-   - ヘッダーは動かさない
-   - ブラウザの View Transitions を使う（ライブラリなし）。対応していないブラウザは、ふつうに切り替わる
-   - 強さは、行き先の画面の <html data-vt="fast|mid|strong|calm"> で決まる（base.html の block vt。12/13 から全画面 calm：下へ滑らせず、その場で入れ替える）
+/* ページの切り替え（ブラウザの View Transitions。ライブラリなし。対応していないブラウザは、ふつうに切り替わる）
+   2026-12-16 本人：スクロールする切り替え（今の画面が上へ出て、次の画面が下から入る strong）をやめ、自然な重ね替え（soft）にした
+   - soft（ほとんどの画面）：前の画面が 0.18 秒で薄くなり、次の画面が 0.32 秒で出てくる。画面全体は動かさない。
+     見えている見出し・カードなどだけが 8px 下から順に（0.04 秒ずつ）そっと上がって止まる（vt.js が .vt-layer を付ける）
+   - calm（チャット・確認）：ポム・丸窓・伝票・進み具合はその場に置いたまま、中身だけ入れ替える（ラボの最終版）。
+     伝票・丸窓などの中身は、重ねずに一瞬で入れ替える（2026-12-17 本人の決定）
+   - ポム（.vt-pomu）は、両方の画面にいるとき、前の位置と大きさから次へなめらかに移る
+   - ヘッダーは動かさない。ブラウザの「戻る」も同じ動き
+   - 強さは、行き先の画面の <html data-vt="soft|calm"> で決まる（base.html の block vt）
    - 「動きを減らす」設定の人には、切り替えの動きを出さない */
 
-:root, html[data-vt="fast"] {
-  --vt-exit: 380ms;          /* 今の画面が出ていく時間 */
-  --vt-enter: 520ms;         /* 次の画面が入る時間 */
-  --vt-layer-dur: 800ms;     /* 中の部品が追いつく時間（画面より長い） */
-  --vt-layer-travel: 48px;   /* 中の部品のずれ */
-  --vt-stagger: 60ms;        /* 部品ごとの時間差 */
+:root, html[data-vt="soft"] {
+  --vt-exit: 180ms;          /* 前の画面が薄くなる時間 */
+  --vt-enter: 320ms;         /* 次の画面が出てくる時間 */
+  --vt-layer-dur: 420ms;     /* 中の部品がそっと上がる時間 */
+  --vt-layer-travel: 8px;    /* 中の部品のずれ */
+  --vt-stagger: 40ms;        /* 部品ごとの時間差 */
 }
-html[data-vt="mid"] {
-  --vt-exit: 600ms;
-  --vt-enter: 750ms;
-  --vt-layer-dur: 1100ms;
-  --vt-layer-travel: 96px;
-  --vt-stagger: 100ms;
-}
-/* 回答フォーム → チャット（と、チャットの中）：ページを滑らせない。ポム・丸窓・伝票・進み具合はその場に置いたまま、中身だけ入れ替える */
+/* 回答フォーム → チャット（と、チャットの中）・確認：ページを動かさない。ポム・丸窓・伝票・進み具合はその場に置いたまま、中身だけ入れ替える */
 html[data-vt="calm"] {
   --vt-exit: 160ms;
   --vt-enter: 260ms;
@@ -31,62 +25,35 @@ html[data-vt="calm"] {
   --vt-layer-travel: 0px;
   --vt-stagger: 0ms;
 }
-html[data-vt="strong"] {     /* 参考サイトと同じ：1.2秒 + 1.2秒、部品は 1.5秒で 0.15秒ずつ */
-  --vt-exit: 1200ms;
-  --vt-enter: 1200ms;
-  --vt-layer-dur: 1500ms;
-  --vt-layer-travel: 160px;
-  --vt-stagger: 150ms;
-}
 
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
 
-  /* 切り替えのあいだの地の色（出ていった後、入ってくる前に見える） */
+  /* 切り替えのあいだの地の色 */
   ::view-transition { background: var(--bg); }
 
-  /* 画面全体 */
+  /* 画面全体：上下に動かさず、重ねて入れ替える。次の画面は、前の画面が薄くなり始めてすぐ出てくる */
   ::view-transition-group(root) { animation: none; }
-  ::view-transition-old(root) {
-    animation: vt-out var(--vt-exit) cubic-bezier(.47, 0, .745, .715) both;   /* Sine.easeIn */
-  }
-  ::view-transition-new(root) {
-    animation: vt-in var(--vt-enter) cubic-bezier(.39, .575, .565, 1) var(--vt-exit) both; /* Sine.easeOut */
-  }
-  /* 戻るとき（ブラウザの「戻る」）は、逆向き：今の画面が下へ、前の画面が上から */
-  html:active-view-transition-type(back)::view-transition-old(root) { animation-name: vt-out-back; }
-  html:active-view-transition-type(back)::view-transition-new(root) { animation-name: vt-in-back; }
+  ::view-transition-old(root) { animation: vt-fade-out var(--vt-exit) ease-in both; }
+  ::view-transition-new(root) { animation: vt-fade-in var(--vt-enter) ease-out calc(var(--vt-exit) * .5) both; }
 
   /* ヘッダーは両方の画面で同じなので動かさない */
   ::view-transition-group(site-header),
   ::view-transition-old(site-header),
   ::view-transition-new(site-header) { animation: none; }
 
-  /* ポム：両方の画面にいるときは、切り替えの時間いっぱいで、前の位置から次の位置へ移る */
-  ::view-transition-group(pomu) {
-    animation-duration: calc(var(--vt-exit) + var(--vt-enter));
-    animation-timing-function: cubic-bezier(.65, 0, .35, 1);
-  }
-  ::view-transition-old(pomu), ::view-transition-new(pomu) {
-    animation-duration: calc(var(--vt-exit) + var(--vt-enter));
-    height: 100%; object-fit: contain;
-  }
-  /* 片方の画面にしかいないときは、画面といっしょに出入りする（ずらす量は画面の高さ。% だとポム自身の高さになる） */
-  ::view-transition-old(pomu):only-child {
-    animation: vt-out-vh var(--vt-exit) cubic-bezier(.47, 0, .745, .715) both;
-  }
-  ::view-transition-new(pomu):only-child {
-    animation: vt-in-vh var(--vt-enter) cubic-bezier(.39, .575, .565, 1) var(--vt-exit) both;
-  }
-  html:active-view-transition-type(back)::view-transition-old(pomu):only-child { animation-name: vt-out-vh-back; }
-  html:active-view-transition-type(back)::view-transition-new(pomu):only-child { animation-name: vt-in-vh-back; }
+  /* ポム：両方の画面にいるときは、前の位置から次の位置へなめらかに移る */
+  ::view-transition-group(pomu) { animation-duration: 500ms; animation-timing-function: cubic-bezier(.65, 0, .35, 1); }
+  ::view-transition-old(pomu), ::view-transition-new(pomu) { animation-duration: 500ms; height: 100%; object-fit: contain; }
+  /* 片方の画面にしかいないときは、画面といっしょに重ねて入れ替える（上下に滑らせない） */
+  ::view-transition-old(pomu):only-child { animation: vt-fade-out var(--vt-exit) ease-in both; }
+  ::view-transition-new(pomu):only-child { animation: vt-fade-in var(--vt-enter) ease-out calc(var(--vt-exit) * .5) both; }
 
-  /* 中の部品：画面が入り始めてから、少しずつ遅れて追いつく */
+  /* 中の部品：次の画面が出てくるのに合わせて、少しずつ遅れて、8px 下からそっと上がる */
   .vt-layer {
-    animation: vt-layer var(--vt-layer-dur) cubic-bezier(.28, .11, .32, 1) both;
-    animation-delay: calc(var(--vt-exit) + var(--vt-i, 0) * var(--vt-stagger));
+    animation: vt-layer var(--vt-layer-dur) cubic-bezier(.22, .61, .36, 1) both;
+    animation-delay: calc(var(--vt-exit) * .5 + var(--vt-i, 0) * var(--vt-stagger));
   }
-  html.vt-back .vt-layer { animation-name: vt-layer-back; }
 }
 
 .vt-pomu { view-transition-name: pomu; }
@@ -96,12 +63,16 @@ html[data-vt="strong"] {     /* 参考サイトと同じ：1.2秒 + 1.2秒、部
 :is(html[data-vt="calm"], html.nb-vt-names) .nb-milk { view-transition-name: nb-milk; }
 :is(html[data-vt="calm"], html.nb-vt-names) .nb-stack { view-transition-name: nb-stack; }
 :is(html[data-vt="calm"], html.nb-vt-names) .nb-book-open { view-transition-name: nb-book-open; }
-html.nb-vt-names .nb-tear { view-transition-name: nb-tear; }
+/* ちぎった紙：いつも別の名前で写す（2026-12-17 指示書の確かめ）。名前がないと、紙は画面全体の写しに入り、
+   その上に重なるポムの写しの下に隠れて、切り替えの始まりでポムの手元が空になった（チャット → 好みの確認） */
+.nb-tear { view-transition-name: nb-tear; }
 
 @media (prefers-reduced-motion: no-preference) {
   /* calm：前の画面と次の画面を、同じ時間で重ねて入れ替える（滑らせない。同じところは濃さが変わらない） */
-  html[data-vt="calm"]::view-transition-old(root) { animation: vt-fade-out var(--vt-enter) ease both; }
-  html[data-vt="calm"]::view-transition-new(root) { animation: vt-fade-in var(--vt-enter) ease both; }
+  /* 画面全体（名前のない部分：前の質問・選択肢・送るボタン・「ひとつ前の質問へ」など）は、重ねずに一瞬で入れ替える（2026-12-17 指示書の確かめ）。
+     前は 0.26 秒の重ね替えで、チャット → 好みの確認のとき、前の伝票の選択肢と次の画面の札が、0.1 秒ほど重なって見えた */
+  html[data-vt="calm"]::view-transition-old(root) { animation: none; opacity: 0; }
+  html[data-vt="calm"]::view-transition-new(root) { animation: none; opacity: 1; }
   /* 置いたままのもの：位置と大きさは 0.42 秒でなめらかに合わせ、中身は重ねて入れ替える */
   html[data-vt="calm"]::view-transition-group(pomu),
   html[data-vt="calm"]::view-transition-group(nb-steps),
@@ -118,39 +89,32 @@ html.nb-vt-names .nb-tear { view-transition-name: nb-tear; }
   html[data-vt="calm"]::view-transition-old(nb-milk), html[data-vt="calm"]::view-transition-new(nb-milk) { height: auto; object-fit: none; object-position: top; }
   /* 伝票が縮むあいだ、前の伝票の下の部分を、枠の外に見せない */
   html[data-vt="calm"]::view-transition-group(nb-stack) { overflow: clip; }
-  html[data-vt="calm"]::view-transition-old(nb-stack), html[data-vt="calm"]::view-transition-old(nb-milk) { animation: vt-fade-out 240ms ease both; }
-  html[data-vt="calm"]::view-transition-new(nb-stack), html[data-vt="calm"]::view-transition-new(nb-milk) { animation: vt-fade-in 240ms ease both; }
+  /* 伝票・丸窓・進み具合・メモ帳のボタンの中身は、重ねずに一瞬で入れ替える（2026-12-17 本人の決定。前は 0.24 秒の重ね替えで、
+     真ん中で前と次の文字がうすく重なって見えた。ChatGPT の chat-cleanup.css の案）。前の中身はすぐ消し、次の中身ははじめから濃く出す */
+  html[data-vt="calm"]::view-transition-old(nb-stack), html[data-vt="calm"]::view-transition-old(nb-milk),
+  html[data-vt="calm"]::view-transition-old(nb-steps), html[data-vt="calm"]::view-transition-old(nb-book-open) { animation: none; opacity: 0; }
+  html[data-vt="calm"]::view-transition-new(nb-stack), html[data-vt="calm"]::view-transition-new(nb-milk),
+  html[data-vt="calm"]::view-transition-new(nb-steps), html[data-vt="calm"]::view-transition-new(nb-book-open) { animation: none; opacity: 1; }
+  /* 片方の画面にしかないとき（チャットの伝票 → 好みの確認など）も、画面全体と同じく一瞬で入れ替える（2026-12-17 指示書の確かめ。
+     前は 0.16 秒かけて薄くしていたので、前の質問と選択肢が、次の画面の上に残って見えた） */
+  html[data-vt="calm"]::view-transition-old(nb-stack):only-child, html[data-vt="calm"]::view-transition-old(nb-milk):only-child,
+  html[data-vt="calm"]::view-transition-old(nb-steps):only-child, html[data-vt="calm"]::view-transition-old(nb-book-open):only-child { animation: none; opacity: 0; }
+  html[data-vt="calm"]::view-transition-new(nb-stack):only-child, html[data-vt="calm"]::view-transition-new(nb-milk):only-child,
+  html[data-vt="calm"]::view-transition-new(nb-steps):only-child, html[data-vt="calm"]::view-transition-new(nb-book-open):only-child { animation: none; opacity: 1; }
   /* ポムの表情は重ねず、一瞬で切り替える（重ねると、腕が二重に見えるため）。
      0.12 秒のところで、前の姿（手を伸ばす）と、ちぎって渡した紙が消え、次の姿（紙を抱える）が出る */
   html[data-vt="calm"]::view-transition-old(pomu), html[data-vt="calm"]::view-transition-old(nb-tear) { animation: vt-cut-out 420ms both; }
   html[data-vt="calm"]::view-transition-new(pomu) { animation: vt-cut-in 420ms both; }
-  /* 片方の画面にしかないとき（チャット → 確認、チャット → 戻る）：画面といっしょに出入りする */
+  /* 片方の画面にしかないとき（チャット → 戻るなど）：上下に滑らせず、画面といっしょに薄くなって消える（2026-12-16） */
   ::view-transition-old(nb-steps):only-child, ::view-transition-old(nb-milk):only-child,
   ::view-transition-old(nb-stack):only-child, ::view-transition-old(nb-book-open):only-child {
-    animation: vt-out-vh var(--vt-exit) cubic-bezier(.47, 0, .745, .715) both;
+    animation: vt-fade-out var(--vt-exit) ease both;
   }
-  html:active-view-transition-type(back)::view-transition-old(nb-steps):only-child,
-  html:active-view-transition-type(back)::view-transition-old(nb-milk):only-child,
-  html:active-view-transition-type(back)::view-transition-old(nb-stack):only-child,
-  html:active-view-transition-type(back)::view-transition-old(nb-book-open):only-child { animation-name: vt-out-vh-back; }
 }
-/* calm では、片方の画面にしかないもの（チャット → 確認など）も、滑らせずにその場で入れ替える */
-@media (prefers-reduced-motion: no-preference) {
-  html[data-vt="calm"]::view-transition-old(*):only-child { animation: vt-fade-out var(--vt-enter) ease both; }
-  html[data-vt="calm"]::view-transition-new(*):only-child { animation: vt-fade-in var(--vt-enter) ease both; }
-}
+
+/* 2026-12-16 確かめ：ここに余分な「}」があり、すぐ下の vt-fade-out がブラウザに捨てられていた（前の画面・ポム・吹き出し・伝票が薄くならずに残り、二重に見えた） */
 @keyframes vt-fade-out { to { opacity: 0; } }
 @keyframes vt-cut-out { 0%, 28% { opacity: 1; } 29%, 100% { opacity: 0; } }
 @keyframes vt-cut-in { 0%, 28% { opacity: 0; } 29%, 100% { opacity: 1; } }
 @keyframes vt-fade-in { from { opacity: 0; } }
-
-@keyframes vt-out { to { transform: translateY(-100%); } }
-@keyframes vt-in { from { transform: translateY(100%); } }
-@keyframes vt-out-back { to { transform: translateY(100%); } }
-@keyframes vt-in-back { from { transform: translateY(-100%); } }
-@keyframes vt-out-vh { to { transform: translateY(-100vh); } }
-@keyframes vt-in-vh { from { transform: translateY(100vh); } }
-@keyframes vt-out-vh-back { to { transform: translateY(100vh); } }
-@keyframes vt-in-vh-back { from { transform: translateY(-100vh); } }
-@keyframes vt-layer { from { transform: translateY(var(--vt-layer-travel)); } }
-@keyframes vt-layer-back { from { transform: translateY(calc(var(--vt-layer-travel) * -1)); } }
+@keyframes vt-layer { from { opacity: 0; transform: translateY(var(--vt-layer-travel)); } }

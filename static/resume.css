@@ -20,6 +20,6 @@
 .nb-resume .error { margin-bottom: 0; }
 /* 同じ名前のエラー・名前が見つからなかったとき・あいさつのリンクから来たとき：控えの紙を一度だけ光らせる */
 .nb-resume.is-called .nb-resume__card { animation: nb-resume-call 1.2s ease-out; }
-@keyframes nb-resume-call { 0% { box-shadow: 0 0 0 0 #a9512f66; } 40% { box-shadow: 0 0 0 6px #a9512f33; } 100% { box-shadow: 0 0 0 0 #a9512f00; } }
+@keyframes nb-resume-call { 0% { box-shadow: 0 0 0 0 #c0392b66; } 40% { box-shadow: 0 0 0 6px #c0392b33; } 100% { box-shadow: 0 0 0 0 #c0392b00; } }
 @media (prefers-reduced-motion: reduce) { .nb-resume.is-called .nb-resume__card { animation: none; } }
 @media (max-width: 359px) { .nb-resume__row { flex-direction: column; } .nb-resume__btn { width: 100%; } }

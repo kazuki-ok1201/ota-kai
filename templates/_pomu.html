@@ -10,7 +10,7 @@
    評価の5段階の表情は、これではなく _usagi.html（画像）を使う。素材の出どころは docs/進捗/素材管理.md #}
 
 {% macro pomu(state="idle", cls="") -%}
-{#- 12/13：asking（口を開ける）と thinking（口を結ぶ）の顔はやめ、listening と同じニコッとした口にした -#}
+{#- 2026-12-15（本人の決定。main と同じ）：asking（口を開ける）と thinking（口を結ぶ）の顔はやめ、listening と同じニコッとした口にした -#}
 {%- set mouth = "happy" if state in ["greeting", "cooking", "served"] else "smile" -%}
 <span class="pomu {{ cls }}" data-state="{{ state }}" aria-hidden="true">
 <svg viewBox="0 0 400 400" focusable="false">

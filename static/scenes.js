@@ -11,11 +11,10 @@
 window.SCENE_CONFIG = {
   // ---- 場面の切り替え（ページング型：1回の操作で1場面進む）----
   paging: {
-    // 12/13：下へ滑らせず、その場で入れ替える（今の場面が消えて、次の場面が出る）。前の値は 1200 / 1200 / 0 / 100
-    exitDuration: 220,    // 今の場面が消える時間（ms）
-    enterDuration: 320,   // 次の場面が出る時間（ms）
-    overlap: 120,         // 消える動きと出る動きを重ねる時間（ms）
-    travel: 0,            // 場面ごと動く距離（画面の高さに対する%）。0 = 動かさない（その場で入れ替える）
+    exitDuration: 1200,   // 今の場面が上へ出ていく時間（ms）。参考：1.2秒
+    enterDuration: 1200,  // 次の場面が下から入る時間（ms）。参考：1.2秒
+    overlap: 0,           // 出る動きと入る動きを重ねる時間（ms）。0 = 出きってから入る（参考と同じ）。大きいほど短く感じる
+    travel: 100,          // 場面ごと動く距離（画面の高さに対する%）。参考：100%
     exitEase: 'sineIn',   // 出ていく動きの緩急。参考：Sine.easeIn（だんだん速く）
     enterEase: 'sineOut', // 入ってくる動きの緩急。参考：Sine.easeOut（だんだん遅く）
     wheelThreshold: 4,    // これより小さいホイール量は無視する（トラックパッドの小さな揺れ対策）
@@ -25,18 +24,18 @@ window.SCENE_CONFIG = {
 
   // ---- 場面の中の部品（見出し・本文・画像の枠・飾り）----
   layers: {
-    duration: 500,                        // 部品が動く時間（ms）。前は 1500
+    duration: 1500,                       // 部品が動く時間（ms）。参考：画像 1.5秒
     ease: 'cubic-bezier(.28,.11,.32,1)',  // 部品の緩急。参考：cubic-bezier(.28,.11,.32,1)（最初に速く、長く減速）
-    travel: 16,                           // 待機中・退場後に、部品が本来の位置からずれている量（px）。前は 250
-    stagger: 60,                          // 部品ごとの時間差（ms）。前は 150
-    maskTravel: 0,                        // 画像の枠の中で、中身だけがずれる量（px）。前は 250
-    textTravel: 0,                        // 文字のずれ（%、文字自身の高さに対する）。前は 40
+    travel: 250,                          // 待機中・退場後に、部品が本来の位置からずれている量（px）。参考：250px
+    stagger: 150,                         // 部品ごとの時間差（ms）。参考：0 / 0.15 / 0.3秒
+    maskTravel: 250,                      // 画像の枠の中で、中身だけがずれる量（px）。参考：250px
+    textTravel: 40,                       // 文字のずれ（%、文字自身の高さに対する）。小さいほど落ち着く
   },
 
   // ---- 背景（場面をまたいで残るレイヤー）----
   background: {
     parallax: 0.18,     // 場面が1つ進むごとに、背景の点が動く量（画面の高さに対する比）。0 = 動かない。場面より遅いほど奥に見える
-    duration: 600,      // 背景が動く時間（ms）。前は 2400。場面の切り替え全体と同じくらいにすると一体感が出る
+    duration: 2400,     // 背景が動く時間（ms）。場面の切り替え全体と同じくらいにすると一体感が出る
     ease: 'power2InOut',
     floatAmp: 10,       // 背景の点がふわふわ上下する幅（px）
     floatPeriod: 3600,  // ふわふわの周期（ms）。参考：3秒＋α の往復
@@ -46,10 +45,10 @@ window.SCENE_CONFIG = {
   character: {
     enterDuration: 1200,                        // 最初に下から出てくる時間（ms）。参考：1.2秒
     enterEase: 'cubic-bezier(.28,.11,.32,1)',
-    morphDuration: 500,                         // 後ろの形と色が変わる時間（ms）。前は 1500
+    morphDuration: 1500,                        // 後ろの形と色が変わる時間（ms）。参考：1.5秒
     morphEase: 'power3InOut',                   // 形の変わり方。参考は Power3.easeIn（最後に一気に変わる）。ここでは途中も見えるよう InOut を既定にした
     poseSwapAt: 0.45,                           // 形の変化のどこで、ポムのポーズを替えるか（0〜1）
-    bob: 0,                                     // 場面の切り替え中に、ポムが上下に揺れる幅（px）。0 = 揺れない。前は 18
+    bob: 18,                                    // 場面の切り替え中に、ポムが上下に揺れる幅（px）。0 = 揺れない
     scale: 1,                                   // ポムと形の大きさの倍率
   },
 
@@ -218,7 +217,6 @@ window.SCENE_CONFIG = {
     _place(scene, state, y) {
       scene.dataset.state = state;
       scene.style.transform = `translate3d(0, ${y}%, 0)`;
-      scene.style.opacity = state === 'in' ? '' : '0'; // 動かさない（travel: 0）ときも、ほかの場面が重なって見えないように
     }
 
     _a11y() {
@@ -357,20 +355,17 @@ window.SCENE_CONFIG = {
       cur.style.willChange = nxt.style.willChange = 'transform';
       this.tweens.push(window.tween({
         duration: exitDur, ease: p.exitEase,
-        onUpdate: (v) => { cur.style.transform = `translate3d(0, ${-dir * p.travel * v}%, 0)`; cur.style.opacity = 1 - v; },
+        onUpdate: (v) => { cur.style.transform = `translate3d(0, ${-dir * p.travel * v}%, 0)`; },
       }));
       this.tweens.push(window.tween({
         duration: enterDur, ease: p.enterEase, delay: enterDelay,
         onUpdate: (v, raw) => {
           if (nxt.dataset.state !== 'in') nxt.dataset.state = 'in';
           nxt.style.transform = `translate3d(0, ${dir * p.travel * (1 - v)}%, 0)`;
-          nxt.style.opacity = v;
         },
         onComplete: () => {
           cur.style.willChange = nxt.style.willChange = '';
           nxt.style.transform = 'translate3d(0, 0, 0)';
-          nxt.style.opacity = '';
-          cur.style.opacity = '0';
           this.index = to;
           this.locked = false;
           this.justUnlockedAt = performance.now();
@@ -789,12 +784,6 @@ window.SCENE_CONFIG = {
     document.querySelectorAll('a[href="#create"]').forEach((a) => a.addEventListener('click', (e) => {
       e.preventDefault();
       pager.go(scenes.length - 1);
-    }));
-
-    // 「使い方を見る」（#how へのリンク）：1枚目の説明へ移る
-    document.querySelectorAll('a[href="#how"]').forEach((a) => a.addEventListener('click', (e) => {
-      e.preventDefault();
-      pager.go(1);
     }));
 
     const afterOpening = () => {

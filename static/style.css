@@ -5,7 +5,7 @@
    （テラコッタ #CF7959 のままだと白い文字で約3.2:1 で足りないため）。
    アプリコットとセージグリーンは薄く、文字には足りないので、絵と飾りだけに使う */
 :root {
-  --accent: #a9512f;       /* 濃いテラコッタ。ボタン・強調・ヘッダー（白い文字と約5.4:1、背景と約5.0:1） */
+  --accent: #c0392b;       /* 赤（2026-12-14 本人が案Aに決定）。ボタン・強調・ヘッダー（白い文字と約5.4:1、背景と約5.1:1） */
   --accent-light: #fbe9dc;
   --brand: #245243;        /* 深緑（ロゴの色）。「済んだ・決まった」の印：見出し、進み具合の済んだ段階、回答済み、集合駅（背景と約8.4:1、白い文字と約8.9:1）。押すボタンはテラコッタのまま */
   --text: #453d33;         /* ダークブラウン（背景と約10:1） */
@@ -42,7 +42,9 @@ body {
   view-transition-name: site-header; /* ページ移動の演出で、ヘッダーだけは動かさない */
 }
 
-/* ロゴ：「Middish」の四角いロゴ（logo-gochimaru-badge.png）。ふだんは 48px、トップと回答フォームは 80px で真ん中に出す */
+/* ロゴは出さない（アプリ名 Middish。2026-12-15 本人の決定：案A）。中に何もないヘッダーは、帯ごと出さない */
+.site-header:not(:has(*)) { display: none; }
+/* 以下はロゴを出していたときの指定（今は .logo を使っていない） */
 .logo { display: block; height: 48px; width: auto; }
 .site-header.is-large { justify-content: center; padding: 12px 16px; }
 .site-header.is-large .logo { height: 80px; }

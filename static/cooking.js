@@ -12,7 +12,7 @@
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const one = (s) => page.querySelector(s), all = (s) => page.querySelectorAll(s);
   const LINE = one('[data-line]').textContent, TEXT = one('[data-text]').innerHTML;
-  let t = 0, finish = Infinity, origin = 0, frame = 0, barTimer = 0;
+  let t = 0, finish = Infinity, origin = 0, frame = 0;
   const clamp = (x) => Math.min(1, Math.max(0, x)), ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(x));
   function pose(e, x, y, z, o) { e.style.opacity = o; e.style.transform = `translate(${x}px,${y}px) scale(${z})`; }
 
@@ -36,33 +36,24 @@
     if (typeof box.showModal === 'function') box.showModal(); else box.setAttribute('open', '');
     one('[data-line]').focus({ preventScroll: true });
   }
-  // 進み具合のバー（12/13 夜）：結果ができるまでの時間はふつう数秒。3秒で6割、6秒で9割ほどまで進めて、9割5分で止める。できたら満タン
-  const bar = one('[data-bar]');
-  function setBar(v) {
-    if (!bar) return;
-    bar.firstElementChild.style.width = `${Math.round(v * 100)}%`;
-    bar.setAttribute('aria-valuenow', String(Math.round(v * 100)));
-  }
-  function runBar() {
-    clearInterval(barTimer);
-    const begin = performance.now();
-    setBar(0);
-    barTimer = setInterval(() => setBar(0.95 * (1 - Math.exp(-(performance.now() - begin) / 2600))), 150);
-  }
-  function endBar() { clearInterval(barTimer); setBar(1); }
-
   // 送っているあいだは、Esc で閉じない
   box.addEventListener('cancel', (e) => e.preventDefault());
+
+  // できあがりのあとの移動（結果画面へ）は、ページを離れたら取り消す。戻るボタンで戻ってきたあとに、
+  // 止まっていた古い移動が勝手に動かないように（2026-12-16。ChatGPT の確かめ Middish-QA-2.md の4）。戻ったあとは table.js が確かめ直す
+  let next = 0;
+  const cancelNext = () => { clearTimeout(next); next = 0; };
+  window.addEventListener('pagehide', cancelNext);
 
   window.GochiCooking = {
     // 調理を始める（幹事が締め切りを送ったとき）
     start() {
+      cancelNext();
       cancelAnimationFrame(frame);
       finish = Infinity;
       one('[data-line]').textContent = LINE;
       one('[data-text]').innerHTML = TEXT;
       show();
-      runBar();
       origin = performance.now();
       draw(origin);
     },
@@ -72,14 +63,13 @@
       if (finish !== Infinity) return;
       cancelAnimationFrame(frame);
       finish = performance.now() - origin;
-      endBar();
       draw(performance.now());
-      setTimeout(then, reduced() ? 600 : 1100);
+      next = setTimeout(then, reduced() ? 600 : 1100);
     },
     // うまくいかなかった：重ねたものを閉じる（知らせ方は table.js が決める）
     stop() {
+      cancelNext();
       cancelAnimationFrame(frame);
-      clearInterval(barTimer);
       if (typeof box.close === 'function' && box.open) box.close(); else box.removeAttribute('open');
     },
     get minimum() { return reduced() ? 0 : 1800; }, // 結果がすぐできても、食材が鍋に入るまでは見せる（ミリ秒）

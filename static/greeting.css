@@ -1,5 +1,5 @@
 /* （担当：B 小出）回答フォームのあいさつ。デザインラボの試作 07-prototypes/interactions/2026-12-13_claude_full-flow の kit/greeting.css */
-/* あいさつ：食卓 → 呼び鈴 → ポム → 注文票（担当：B 小出）
+/* あいさつ：呼び鈴 → ポム → 注文票（担当：B 小出）。2026-12-15：食卓の場面と、飛ばすボタン・3回目のせりふを消した。幹事には「みんなに送るリンク」の札
    見本：06-screens/02-greeting/approved/2026-12-13_chatgpt_greeting-polish/welcome-polish.html（ChatGPT で制作。2026-12-13）
    見本の CSS をそのまま写し、名前だけ gt- を付けた（注文票やチャットの部品と、名前がぶつからないように）。
    見本の「↻ はじめから」（再生の操作）と、見本だけの注文票の欄は使わない。注文票は、今の注文票（form.html）がそのまま広がる */
@@ -10,45 +10,22 @@ html.gt-on main, html.gt-on .site-footer { display: none; }
 #gt-intro {
   position: relative; max-width: 520px; margin: auto; overflow: hidden; isolation: isolate;
   background: radial-gradient(ellipse at 50% 42%, #fffff6, #fff3db 80%);
-  height: clamp(550px, calc(100svh - 69px), 950px); /* 69px：ヘッダーの高さ */
+  height: clamp(550px, 100svh, 950px); /* ロゴを外してヘッダーを出さなくなったので、画面の高さいっぱい（2026-12-15） */
   color: #245247; text-align: center; font-family: var(--font-round);
 }
 #gt-intro button {
   font: inherit; font-weight: bold; cursor: pointer; color: #843e24; min-height: 48px; border: 0; background: transparent;
 }
-#gt-skip { position: absolute; right: 12px; bottom: 8px; z-index: 10; font-size: 14px; padding: 0 8px; }
-/* 前に回答を始めた人へのリンク（見本にない。Issue #37）。左下に小さく。呼び鈴へ進むと同じ色 */
+/* 前に回答を始めた人へのリンク（見本にない。Issue #37）。左下に小さく。幹事には出さない */
 #gt-resume {
   position: absolute; left: 12px; bottom: 8px; z-index: 10; display: flex; align-items: center; min-height: 48px; padding: 0 8px;
   font-size: 14px; font-weight: bold; color: #843e24; text-decoration: underline; text-underline-offset: 4px;
 }
 
-/* 1. 食卓（真上から見たお皿・カトラリー・小枝・集まり名） */
-#gt-tabletop {
-  position: absolute; inset: 0; z-index: 7; transform-origin: center bottom;
-  background: repeating-linear-gradient(90deg, #82442806 0 1px, transparent 1px 4px), repeating-linear-gradient(#82442806 0 1px, transparent 1px 4px), radial-gradient(#fffdf0, #f8e4c5);
-}
-#gt-place { width: 72%; position: absolute; top: 48%; left: 14%; aspect-ratio: 1; transform: translateY(-50%); max-height: 70%; display: grid; place-items: center; }
-#gt-china {
-  width: 100%; aspect-ratio: 1; position: absolute; border-radius: 50%;
-  background: radial-gradient(circle, #fffdf4 52%, #efdfc6 56%, #fffaf0 59%, #fffef7 66%, #ede1cd 69%);
-  box-shadow: 0 6px 0 #cdb795, 0 13px 18px #76432440, inset 0 0 0 5px #fffdf6, inset 0 0 0 7px #c67d51;
-  animation: gt-setdown .8s both;
-}
-#gt-china::after { content: ""; position: absolute; inset: 4%; border-radius: 50%; border: 3px dotted #cf8c5f; }
-@keyframes gt-setdown { from { opacity: 0; transform: scale(1.32) rotate(-12deg); } 75% { opacity: 1; transform: scale(.98); } }
-#gt-title { position: relative; width: 78%; animation: gt-appear .85s 1.15s both; }
-#gt-title strong { font-size: clamp(20px, 5.5vw, 27px); display: block; line-height: 1.4; margin: 8px auto; overflow-wrap: anywhere; }
-#gt-title small { color: #934424; font-weight: bold; letter-spacing: 2px; }
-#gt-title svg { animation: gt-appear .7s .85s both; }
-#gt-sprig { width: 85px; display: block; margin: 0 auto 7px; }
-#gt-caption { position: absolute; top: calc(48% + min(43vw, 215px)); width: 100%; font-size: 15px; letter-spacing: 1px; animation: gt-appear .75s 1.85s both; }
-#gt-present { position: absolute; bottom: calc(52% + min(43vw, 215px)); width: 100%; color: #94502c; letter-spacing: 2px; font-size: 15px; animation: gt-appear .7s both; }
-#gt-intro .ut { position: absolute; width: 13%; height: 76%; left: -16%; filter: drop-shadow(2px 5px 2px #83612836); animation: gt-appear .65s .45s both; }
-#gt-intro .ut.right { left: 103%; animation-delay: .65s; }
+/* 出てくる動き（吹き出しなどで使う） */
 @keyframes gt-appear { from { opacity: 0; translate: 0 14px; } }
 
-/* 2. 木のカウンターと呼び鈴、受付札、調理中のポム */
+/* 1. 木のカウンターと呼び鈴、受付札、調理中のポム */
 #gt-wood {
   position: absolute; inset: 54% 0 0;
   background: repeating-linear-gradient(90deg, #85521811 0 1px, transparent 2px 46px), repeating-radial-gradient(ellipse 6% 170% at 36% 50%, transparent 0 6px, #b87a3112 7px, transparent 8px 11px), linear-gradient(#f1cd96, #ffebc8);
@@ -72,6 +49,8 @@ html.gt-on main, html.gt-on .site-footer { display: none; }
 #gt-sign small, #gt-sign strong { display: block; }
 #gt-sign strong { font-size: 22px; margin-top: 6px; overflow-wrap: anywhere; }
 #gt-intro.arrive #gt-sign { opacity: 0; translate: 0 -26px; }
+/* 幹事（ベルを飛ばす）：札ははじめから隠しておき、話しはじめたとき（.talk）に1回だけ出す（2026-12-16。greeting.js） */
+#gt-intro.skip:not(.talk) #gt-sign { opacity: 0; transition: none; }
 #gt-chime { opacity: 0; position: absolute; top: 37%; left: 76%; color: #b56b17; font-size: 26px; rotate: 15deg; }
 #gt-intro.arrive #gt-chime { animation: gt-shine 1.3s .23s; }
 @keyframes gt-shine { 40% { opacity: 1; translate: 0 -16px; } 100% { opacity: 0; translate: 0 -26px; } }
@@ -82,7 +61,7 @@ html.gt-on main, html.gt-on .site-footer { display: none; }
 @keyframes gt-vapor { 0% { transform: translateY(-12px); } 35% { opacity: .9; } 100% { transform: translate(-8px, -115px) rotate(27deg); opacity: 0; } }
 #gt-intro.arrive #gt-mist { display: none; }
 
-/* 3. ポムのあいさつ（ミルクの吹き出し・赤茶の名札・3つの点） */
+/* 2. ポムのあいさつ（ミルクの吹き出し・赤茶の名札・2つの点） */
 #gt-intro.talk #gt-chef { left: calc(22% - 159px); scale: .78; }
 #gt-intro.talk #gt-bell { opacity: 0; pointer-events: none; }
 #gt-intro.talk #gt-sign { opacity: 1; translate: 0; transform: none; top: 9%; padding: 10px 0; }
@@ -100,22 +79,19 @@ html.gt-on main, html.gt-on .site-footer { display: none; }
 #gt-speech em i.on { background: #ae482a; }
 #gt-speech em::after { content: "▸"; position: absolute; right: 17px; }
 #gt-actions { position: absolute; top: 57%; left: 7%; width: 86%; z-index: 5; perspective: 760px; }
-#gt-pass { font-size: 14px; text-decoration: underline; text-underline-offset: 4px; margin: 34px auto 0; padding: 0 8px; }
-/* 身ぶり：自己紹介で胸に手、お店選びで首をかしげ、最後は伝票へ目を向ける */
+/* 身ぶり：自己紹介で胸に手、お店選びで首をかしげる */
 #gt-intro .pomu-face { transform-origin: 200px 203px; }
 #gt-intro .pomu-body-group { transition: rotate .45s ease; }
 #gt-intro[data-part="1"] .pomu-body-group { rotate: -8deg; }
-#gt-intro[data-part="2"] .pomu-body-group { rotate: 5deg; }
-#gt-intro[data-part="2"] .pomu-face { translate: 0 6px; }
 #gt-intro[data-part] .pomu-arm-right { animation: none; }
 #gt-intro .hand { opacity: 0; transform-origin: 281px 233px; transition: opacity .25s, transform .55s; }
 #gt-intro[data-part="0"] .hand { opacity: 1; transform: translate(-4px, -8px); }
 #gt-intro[data-part="0"] .pomu-arm-right { opacity: 0; }
 
-/* 4. 伝票（注文票）が手前へ滑ってくる。押すと、今の注文票が同じ場所から広がる */
+/* 3. 伝票（注文票）が手前へ滑ってくる。押すと、今の注文票が同じ場所から広がる */
 #gt-slip {
   position: relative; text-align: center; cursor: pointer; padding: 19px 10px; color: #503b2e; line-height: 24px; transform-origin: 50% 0;
-  background: repeating-linear-gradient(transparent 0 23px, #ddbb8f66 23px 24px), #fff9e9 url(/static/img/scenes/paper-cream.jpg) center / cover;
+  background: repeating-linear-gradient(transparent 0 23px, #ddbb8f66 23px 24px), #fff;
   border-top: 2px dashed #ccaa7a; box-shadow: 0 4px #f1dfbb, 0 7px #c89c65, 0 12px 20px #76461c26;
 }
 #gt-slip h2 { margin: 0; text-align: center; color: #964423; line-height: 24px; font-size: 20px; }
@@ -124,6 +100,24 @@ html.gt-on main, html.gt-on .site-footer { display: none; }
 #gt-slip::before { content: ""; position: absolute; right: 0; bottom: 0; border: 9px solid #e2cba6; border-bottom-color: #f7debb; border-right-color: #f7debb; }
 #gt-slip:focus-visible { outline: 3px solid #77351e; outline-offset: 3px; }
 #gt-intro :focus-visible { outline: 3px solid #77351e; outline-offset: 2px; }
+
+/* 幹事だけ：伝票の上の「みんなに送るリンク」の札（2026-12-15。P-05）。伝票と同じ紙と線、リンクは点線の下線 */
+#gt-share {
+  margin: 0 0 14px; padding: 10px 12px 8px; text-align: left; color: #503b2e;
+  background: #fff; border: 1.5px solid #d8b78a; border-radius: 8px; box-shadow: 0 3px #ecd6b2;
+}
+#gt-share-title { margin: 0 0 4px; font-size: 14px; font-weight: bold; color: #964423; }
+.gt-share-row { display: flex; align-items: center; gap: 8px; }
+#gt-share-url {
+  flex: 1; min-width: 0; height: 40px; padding: 0; border: 0; border-bottom: 1px dashed #a47d56; background: none;
+  font: 14px/24px var(--font-round); color: #534332; text-overflow: ellipsis;
+}
+#gt-intro #gt-share-copy {
+  flex-shrink: 0; min-height: 44px; padding: 0 14px; border: 1.5px solid #a74526; border-radius: 7px; background: #fffaf0; color: #a74526;
+}
+#gt-intro #gt-share-copy:disabled { opacity: .5; cursor: default; }
+#gt-share-fb { margin: 4px 0 0; min-height: 0; font-size: 13px; line-height: 20px; color: #625346; }
+#gt-share-fb:empty { display: none; }
 
 #gt-intro.out { animation: gt-fade .38s both; }
 @keyframes gt-fade { to { opacity: 0; scale: .96; } }
