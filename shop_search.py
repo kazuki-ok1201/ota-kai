@@ -4,7 +4,9 @@
 詳細設計：docs/詳細設計/E_推薦.md
 """
 
+import contextlib
 import csv
+import io
 import json
 import math
 import os
@@ -24,6 +26,12 @@ from aggregate import majority_grade
 API_BASE = "https://webservice.recruit.co.jp/hotpepper"
 # APIを呼ぶときに待つ最長の秒数（締め切りから結果まで5秒以内が目標のため）
 TIMEOUT_SEC = 5
+# 24時間以内に保存した結果があるときに待つ最長の秒数。待ちきれなければ、保存した結果を使う
+# （会場のネットが遅くても、デモの朝に保存した駅なら長く待たせないため。12/14）
+CACHED_TIMEOUT_SEC = 2
+# 一度つながらなかったら、この秒数のあいだはAPIを呼ばずに、すぐ「つながりませんでした」にする
+# （ジャンルごとに同じ待ちをくり返さないため。12/14）
+API_RETRY_SEC = 30
 # このファイルのあるフォルダ（リポジトリの直下）
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # .env はリポジトリの直下に置く
@@ -60,10 +68,13 @@ NEAR_M = 500
 # 同じチェーンを見分けるとき、「短いほうの名前が、長いほうの名前に含まれる」を使う最短の文字数。
 # 3文字以下だと、「ちから」と「海のちから」のように、別の店を同じと見なしやすい（12/11、4駅×8ジャンルで試した）
 CHAIN_NAME_MIN_LEN = 4
-# 繰り下げを含めて、試すジャンルの数の上限（締め切りから5秒以内に収めるため）
+# 順位どおりに試すジャンルの数（締め切りから5秒以内に収めるため）。ここまでで3ジャンルそろわなければ、
+# 7位より下の、みんなが避けていないジャンルをまとめて試す（予算が低くてもおすすめが出るように。12/14）
 MAX_TRIED_GENRES = 6
 # 推薦の結果に入れる店の項目（システム設計1.7「おすすめの店」）。このほかに推薦理由の reason を付ける
 SHOP_KEYS = ("name", "url", "distance_m", "budget", "photo")
+# 写真のない店に、ホットペッパーが入れる「NO IMAGE」の画像のURLに含まれる文字（例：…/m30_img_noimage.gif）
+NO_IMAGE_MARK = "noimage"
 # 評価の5段階の名前（システム設計1.7「評価の5段階」）。ジャンルの推薦理由に使う
 GRADE_NAMES = {"2": "食べたい", "1": "やや食べたい", "0": "普通", "-1": "やや避けたい", "-2": "避けたい"}
 
@@ -100,12 +111,28 @@ NOTES = [
 # 推薦が3ジャンルに満たない（1〜2ジャンル）ときに、A が note に足す説明の文（Issue #31）。
 # {n} にジャンルの数を入れて使う：FEW_GENRES_NOTE.format(n=len(genres))
 # 0ジャンルのときは、結果画面がもともと「お店が少ない」と出すので使わない。
-# 予算だけでなく、好みの上位6ジャンルに店が少ないこともあるので「予算と好み」と書く
+# 予算だけでなく、みんなが避けていないジャンルに店が少ないこともあるので「予算と好み」と書く
 FEW_GENRES_NOTE = "予算と好みに合うお店が近くに少なかったため、おすすめが{n}ジャンルになりました"
+
+# お店を検索できなかったときの文。HotpepperError の文になり、A が結果画面に「お店を検索できませんでした：」に
+# 続けて出す。使う人に向けた文にするので、「API」や例外の名前は入れない（くわしい原因はログに出す。12/14）
+ERROR_CONNECT = "ホットペッパーグルメにつながりませんでした"
+ERROR_RESPONSE = "ホットペッパーグルメから、お店の情報をもらえませんでした"
+ERROR_SETUP = "お店を探すための設定が足りません"
 
 
 class HotpepperError(Exception):
-    """ホットペッパーAPIを使えなかったときのエラー。"""
+    """ホットペッパーAPIを使えなかったときのエラー。
+
+    文（str(e)）は、A が結果画面に「お店を検索できませんでした：」に続けて出すので、使う人に向けた
+    文（ERROR_CONNECT など）にする。くわしい原因は、_hotpepper_error がログ（stderr）に出す。
+    """
+
+
+def _hotpepper_error(message, detail):
+    """使う人に向けた文の HotpepperError を作る。くわしい原因 detail は、開発する人のためにログに出す。"""
+    print(f"ホットペッパーAPIを使えませんでした：{detail}", file=sys.stderr)
+    return HotpepperError(message)
 
 
 def _load_env(path=ENV_PATH):
@@ -130,31 +157,48 @@ def _api_key():
     _load_env()
     key = os.environ.get("HOTPEPPER_API_KEY", "").strip()
     if not key:
-        raise HotpepperError(".env に HOTPEPPER_API_KEY を書いてください")
+        raise _hotpepper_error(ERROR_SETUP, ".env に HOTPEPPER_API_KEY を書いてください")
     return key
 
 
-def _call_api(path, params=None):
-    """ホットペッパーAPIを呼び、返ってきた中身の results を返す。
+# 次にAPIを呼んでよい時刻（time.monotonic() の値）。つながらなかったときに、API_RETRY_SEC 秒後にする
+_api_retry_at = 0.0
+
+
+def _call_api(path, params=None, timeout=TIMEOUT_SEC):
+    """ホットペッパーAPIを呼び、返ってきた中身の results を返す。timeout は返事を待つ最長の秒数。
 
     HTTPのステータスはエラーのときも200なので、中身の results.error を見る。
+    使えなかったときは、使う人に向けた文の HotpepperError を出す（くわしい原因はログに出す）。
+    つながらなかったら、そのあと API_RETRY_SEC 秒は、APIを呼ばずにすぐ HotpepperError を出す。
     """
+    global _api_retry_at
+    wait = _api_retry_at - time.monotonic()
+    if wait > 0:
+        raise _hotpepper_error(ERROR_CONNECT, f"さっきつながらなかったので、あと{wait:.0f}秒はAPIを呼びません")
     query = {"key": _api_key(), "format": "json"}
     query.update(params or {})
     try:
-        response = requests.get(f"{API_BASE}/{path}/v1/", params=query, timeout=TIMEOUT_SEC)
+        response = requests.get(f"{API_BASE}/{path}/v1/", params=query, timeout=timeout)
         response.raise_for_status()
         results = response.json()["results"]
     except requests.RequestException as e:
-        # 例外の文にはキーを含むURLが入ることがあるので、種類だけを伝える
-        raise HotpepperError(f"ホットペッパーAPIにつながりませんでした（{type(e).__name__}）") from None
-    except (ValueError, KeyError):
-        raise HotpepperError("ホットペッパーAPIの返事を読めませんでした") from None
+        _api_retry_at = time.monotonic() + API_RETRY_SEC
+        # 例外の文にはキーを含むURLが入ることがあるので、ログにも種類だけを出す
+        raise _hotpepper_error(ERROR_CONNECT, f"つながりませんでした（{type(e).__name__}）") from None
+    except (ValueError, KeyError, TypeError):
+        raise _hotpepper_error(ERROR_RESPONSE, "返事を読めませんでした") from None
+    # 返事の形がちがっても HotpepperError にする（app.py は HotpepperError だけを受け取るので、
+    # ほかの例外だと、締め切りの画面がエラーになるため。12/14）
+    if not isinstance(results, dict):
+        raise _hotpepper_error(ERROR_RESPONSE, "返事の形がちがいます（results が辞書ではありません）")
 
     error = results.get("error")
     if error:
         first = error[0] if isinstance(error, list) else error
-        raise HotpepperError(f"ホットペッパーAPIのエラー {first.get('code')}：{first.get('message')}")
+        if not isinstance(first, dict):
+            first = {"message": first}
+        raise _hotpepper_error(ERROR_RESPONSE, f"エラー {first.get('code')}：{first.get('message')}")
     return results
 
 
@@ -201,11 +245,13 @@ def _to_shop(raw):
     """
     sub_genre = raw.get("sub_genre") or {}
     budget = raw.get("budget") or {}
+    photo = raw.get("photo", {}).get("pc", {}).get("l") or ""
     return {
         "id": raw["id"],
         "name": raw["name"],
         "url": raw.get("urls", {}).get("pc", ""),
-        "photo": raw.get("photo", {}).get("pc", {}).get("l", ""),
+        # 「NO IMAGE」の画像は出さない（結果画面は、写真が空なら写真の枠を出さない。12/14）
+        "photo": "" if NO_IMAGE_MARK in photo.lower() else photo,
         "lat": float(raw["lat"]),
         "lng": float(raw["lng"]),
         "genre": raw["genre"]["code"],
@@ -236,22 +282,45 @@ def _save_cache(station, genre, shops):
     }
     try:
         os.makedirs(CACHE_DIR, exist_ok=True)
-        with open(_cache_path(station, genre), "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=1)
+        # 一時ファイルに書いてから置きかえる（同じ駅・ジャンルを同時に保存しても、書きかけのファイルを
+        # 読まないため。12/14）。名前が .json で終わるので、もし残っても delete_old_cache が消す
+        fd, tmp_path = tempfile.mkstemp(dir=CACHE_DIR, prefix=".tmp_", suffix=".json")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=1)
+            os.replace(tmp_path, _cache_path(station, genre))
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.remove(tmp_path)
+            raise
     except OSError as e:
         print(f"検索結果を保存できませんでした（{type(e).__name__}）", file=sys.stderr)
 
 
+def _is_saved_shop(shop):
+    """保存した結果の店が、推薦に使える形か（_to_shop が作る項目がそろい、型が合うか）を返す。"""
+    return (isinstance(shop, dict)
+            and all(isinstance(shop.get(key), str)
+                    for key in ("id", "name", "url", "photo", "genre", "budget_code", "budget"))
+            and all(isinstance(shop.get(key), (int, float)) for key in ("lat", "lng"))
+            and "sub_genre" in shop and (shop["sub_genre"] is None or isinstance(shop["sub_genre"], str)))
+
+
 def _load_cache(station, genre):
-    """24時間以内に保存した検索結果を、(店のリスト, 取った時刻) で返す。なければ None。"""
+    """24時間以内に保存した検索結果を、(店のリスト, 取った時刻) で返す。なければ None。
+
+    形のおかしいファイル（店がリストでない、店の項目がない・型がちがう）も None にする
+    （推薦の途中で、HotpepperError でない例外で止まらないように。12/14）。
+    """
     try:
         with open(_cache_path(station, genre), encoding="utf-8") as f:
             data = json.load(f)
         fetched_at = datetime.fromisoformat(data["fetched_at"])
         shops = data["shops"]
+        too_old = datetime.now() - fetched_at > timedelta(hours=CACHE_HOURS)
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    if datetime.now() - fetched_at > timedelta(hours=CACHE_HOURS):
+    if too_old or not isinstance(shops, list) or not all(_is_saved_shop(shop) for shop in shops):
         return None
     return shops, fetched_at
 
@@ -315,6 +384,7 @@ def search(genre, meeting, use_cache=True):
 
     取れた結果は data/cache/ に保存する。APIを使えないとき（キーがない、エラー、
     つながらない）は、24時間以内に保存した結果を使う。それもなければ HotpepperError を出す。
+    保存した結果があるときは、APIの返事を待つのを CACHED_TIMEOUT_SEC 秒までにする。
     use_cache=False のときは、保存した結果を使わずに HotpepperError を出す
     （prefetch で、APIから取り直せたかを確かめるため）。
     """
@@ -322,6 +392,8 @@ def search(genre, meeting, use_cache=True):
     if not isinstance(genre, str) or not re.fullmatch(r"G\d{3}", genre):
         raise ValueError(f"ジャンルはジャンルコード（G と数字3桁）で渡してください（{genre!r}）")
     station, lat, lng = meeting["station"], meeting["lat"], meeting["lng"]
+    # 保存した結果があれば、APIを待つのを短くする（待ちきれなければ、保存した結果を使う）
+    cached = _load_cache(station, genre) if use_cache else None
 
     try:
         results = _call_api("gourmet", {
@@ -331,9 +403,12 @@ def search(genre, meeting, use_cache=True):
             "genre": genre,
             "order": ORDER_RECOMMENDED,
             "count": SEARCH_COUNT,
-        })
+        }, timeout=CACHED_TIMEOUT_SEC if cached else TIMEOUT_SEC)
+        raw_shops = results.get("shop") or []
+        if not isinstance(raw_shops, list):
+            raise _hotpepper_error(ERROR_RESPONSE, "返事の形がちがいます（shop がリストではありません）")
         shops = []
-        for raw in results.get("shop", []):
+        for raw in raw_shops:
             try:
                 shops.append(_to_shop(raw))
             except (KeyError, TypeError, ValueError, AttributeError):
@@ -342,9 +417,10 @@ def search(genre, meeting, use_cache=True):
     except HotpepperError as e:
         if not use_cache:
             raise
-        cached = _load_cache(station, genre)
         if cached is None:
-            raise HotpepperError(f"{e}（24時間以内に保存した検索結果もありません）") from None
+            # 結果画面に出る文は、使う人に向けた文のままにする。保存した結果もないことはログに出す
+            print(f"{station}・{genre} は、24時間以内に保存した検索結果もありません", file=sys.stderr)
+            raise
         shops, fetched_at = cached
         print(f"{e}。{station}・{genre} は {fetched_at:%m/%d %H:%M} に保存した検索結果を使います",
               file=sys.stderr)
@@ -437,6 +513,12 @@ def _search_many(genres, meeting, use_cache=True):
         return list(pool.map(lambda genre: _search_or_error(genre, meeting, use_cache), genres))
 
 
+def _not_avoided(genre_votes):
+    """みんなが避けていないジャンル（評価の真ん中が「普通」以上）かを、票の内訳から返す。票がなければ False。"""
+    grades = [int(grade) for grade, count in genre_votes.items() for _ in range(count)]
+    return bool(grades) and majority_grade(grades) >= 0
+
+
 def _genre_reason(votes):
     """ジャンルの推薦理由の文を作る。例：4人中3人が「やや食べたい」以上
 
@@ -503,7 +585,9 @@ def recommend(ranking, votes, meeting, max_budget):
       店は駅に近い順。reason は推薦理由の文（ジャンルは何人中何人がその評価以上かと
       「避けたい」の人数、店は選んだ範囲の中でのホットペッパーのおすすめ順の順位）。
     上位3ジャンルを同時に検索し、3店そろわないジャンルがあれば、次の3ジャンルを
-    同時に検索して繰り下げる。試すのは6ジャンルまでで、それでもそろわなければ、
+    同時に検索して繰り下げる。上位6ジャンルでそろわなければ、7位より下のジャンルのうち、
+    みんなが避けていない（評価の真ん中が「普通」以上）ものをまとめて同時に検索し、順位の順に
+    繰り下げる（予算が低くても、おすすめが出るように。12/14）。それでもそろわなければ、
     見つかったジャンルだけを返す（0〜2個）。
     選ぶ途中で、検索できなかったジャンルに当たったら HotpepperError を出す
     （上の順位のジャンルが、知らないうちに抜けるのを防ぐため）。
@@ -512,11 +596,15 @@ def recommend(ranking, votes, meeting, max_budget):
     # 締め切るたびに、24時間を過ぎた保存結果を消す（ホットペッパーの規約。app.py は変えなくてよい）
     delete_old_cache()
     codes = set(budget_codes(max_budget))
-    tried = ranking[:MAX_TRIED_GENRES]
+    top = ranking[:MAX_TRIED_GENRES]
+    batches = [top[start:start + GENRES_TO_SHOW] for start in range(0, len(top), GENRES_TO_SHOW)]
+    # 7位より下は、みんなが避けていないジャンルだけを、上位6ジャンルでそろわなかったときにまとめて検索する
+    rest = [genre for genre in ranking[MAX_TRIED_GENRES:] if _not_avoided(votes.get(genre, {}))]
+    if rest:
+        batches.append(rest)
     result = []
     used_ids = set()
-    for start in range(0, len(tried), GENRES_TO_SHOW):
-        batch = tried[start:start + GENRES_TO_SHOW]
+    for batch in batches:
         for genre, shops in zip(batch, _search_many(batch, meeting)):
             if isinstance(shops, HotpepperError):
                 raise shops
@@ -674,7 +762,8 @@ if __name__ == "__main__":
 
     # 店を選ぶ段階を、作った店で確かめる（リストの並びは、おすすめ順のつもり）
     test_genre_names = {"G001": "居酒屋", "G004": "和食", "G007": "中華", "G008": "焼肉・ホルモン",
-                        "G013": "ラーメン", "G014": "カフェ・スイーツ", "G017": "韓国料理"}
+                        "G013": "ラーメン", "G014": "カフェ・スイーツ", "G016": "お好み焼き・もんじゃ",
+                        "G017": "韓国料理"}
 
     def _shop(name, genre, distance_m, sub_genre=None, budget_code="B002"):
         budget = {"B002": "2001～3000円", "B003": "3001～4000円"}[budget_code]
@@ -862,12 +951,24 @@ if __name__ == "__main__":
     assert all(set(e) == {"genre", "votes", "reason", "shops"} for e in result)
     assert all(set(s) == set(SHOP_KEYS) | {"reason"} for e in result for s in e["shops"])
 
-    # 3店そろうジャンルがなければ、6ジャンルまで試して、空のリストを返す
+    # 3店そろうジャンルがなければ、上位6ジャンルのあと、7位より下のみんなが避けていないジャンル（G014）も
+    # 試して、空のリストを返す
     called.clear()
     fake_errors = set()
     full_shops, fake_shops = fake_shops, {}
     assert recommend(fake_ranking, fake_votes, meeting, 3000) == []
-    assert len(called) == MAX_TRIED_GENRES
+    assert sorted(called) == sorted(fake_ranking), called
+
+    # 上位6ジャンルで1ジャンルしかそろわなければ（予算が低いときなど）、7位より下のジャンルで埋める。
+    # みんなが避けている（評価の真ん中が「やや避けたい」以下の）G016 は、店があっても検索しない
+    called.clear()
+    fake_shops = {genre: full_shops[genre] for genre in ("G007", "G008", "G017", "G014")}
+    fake_shops["G016"] = [_shop("お1", "G016", 100), _shop("お2", "G016", 200), _shop("お3", "G016", 300)]
+    result = recommend(fake_ranking + ["G016"], {**fake_votes, "G016": {"-1": 3, "2": 1}}, meeting, 3000)
+    assert [e["genre"] for e in result] == ["G007", "G014"], result
+    assert result[1]["reason"] == "全員が「普通」以上"
+    assert "G016" not in called, called
+    assert not _not_avoided({"-1": 2, "0": 2}) and _not_avoided({"0": 2, "-2": 1}) and not _not_avoided({})
 
     # 3ジャンルに満たなければ、見つかったジャンルだけを返す（焼肉は2店なので、出せるのは中華と居酒屋）。
     # A は FEW_GENRES_NOTE にジャンルの数を入れて、note に足す
@@ -888,8 +989,8 @@ if __name__ == "__main__":
         raise AssertionError("検索できないジャンルがあったのにエラーにならなかった")
     search = real_search
     delete_old_cache = real_delete_old_cache
-    print("推薦の流れ（はじめに古い保存結果を消す、繰り下げ、同じ店を2回出さない、6ジャンルまで、"
-          "3ジャンルに満たないときの説明の文、エラー、推薦理由）の確かめが通りました")
+    print("推薦の流れ（はじめに古い保存結果を消す、繰り下げ、同じ店を2回出さない、7位より下はみんなが"
+          "避けていないジャンルだけ、3ジャンルに満たないときの説明の文、エラー、推薦理由）の確かめが通りました")
 
     # デモの朝の保存（prefetch）を、search の代わりに作った関数で確かめる（APIは呼ばない）
     # 駅の一覧（D）とジャンルの一覧（C）は、本物のファイルを読む
@@ -932,6 +1033,164 @@ if __name__ == "__main__":
     search = real_search
     print("デモの朝の保存（全ジャンルを、保存した結果を使わずに検索する、同じ駅は1回、"
           "ない駅・候補でない駅・多すぎる駅では止まる）の確かめが通りました")
+
+    # お店を検索できなかったときの文：画面に出る文は使う人に向けた文（英字・数字なし）にして、
+    # くわしい原因はログ（stderr）に出す。requests.get などを、まねる関数に入れ替えて確かめる
+    class _FakeResponse:
+        """requests.get の返事のまね。json() で data を返す（data が例外なら、それを出す）。"""
+
+        def __init__(self, data):
+            self.data = data
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            if isinstance(self.data, Exception):
+                raise self.data
+            return self.data
+
+    def _fake_get(result):
+        """requests.get のまねを作る。result が例外なら出し、そうでなければ返事として返す。"""
+        def get(*args, **kwargs):
+            if isinstance(result, Exception):
+                raise result
+            return result
+        return get
+
+    def _check_error(action, message, detail):
+        """action が message の HotpepperError を出し、ログに detail が出て、キーはどちらにも出ないことを確かめる。"""
+        log = io.StringIO()
+        with contextlib.redirect_stderr(log):
+            try:
+                action()
+            except HotpepperError as e:
+                error = str(e)
+            else:
+                raise AssertionError(f"HotpepperError にならなかった（{detail}）")
+        assert error == message, error
+        assert re.fullmatch(r"[^A-Za-z0-9]+", error), error  # 「API」や例外の名前、エラーの番号を入れない
+        assert detail in log.getvalue(), log.getvalue()
+        assert "確かめ用のキー" not in error + log.getvalue()
+        print(f"  ログ「{detail}」→ 画面「お店を検索できませんでした：{error}」")
+
+    print("お店を検索できなかったときの文：")
+    real_get, real_api_key, real_load_env = requests.get, _api_key, _load_env
+    _api_key = lambda: "確かめ用のキー"  # .env がない人でも確かめられるように
+    try:
+        for result, message, detail in [
+            (requests.ConnectionError("https://example.com/?key=確かめ用のキー"), ERROR_CONNECT,
+             "つながりませんでした（ConnectionError）"),
+            (requests.Timeout("確かめ用のキー"), ERROR_CONNECT, "つながりませんでした（Timeout）"),
+            (_FakeResponse(ValueError("JSONではない")), ERROR_RESPONSE, "返事を読めませんでした"),
+            (_FakeResponse({"results": {"error": [{"code": "3000", "message": "パラメータが不正です"}]}}),
+             ERROR_RESPONSE, "エラー 3000：パラメータが不正です"),
+            # 返事の形がちがうときも、HotpepperError にする（ほかの例外で締め切りの画面を止めない）
+            (_FakeResponse([1, 2]), ERROR_RESPONSE, "返事を読めませんでした"),
+            (_FakeResponse({"results": "文字"}), ERROR_RESPONSE, "返事の形がちがいます（results が辞書ではありません）"),
+            (_FakeResponse({"results": {"error": "文字だけのエラー"}}), ERROR_RESPONSE, "エラー None：文字だけのエラー"),
+        ]:
+            # つながらなかったあとの「30秒はAPIを呼ばない」を、毎回なくしてから確かめる
+            requests.get, _api_retry_at = _fake_get(result), 0.0
+            _check_error(lambda: _call_api("gourmet"), message, detail)
+        # 保存した検索結果もないときも、画面の文は同じ。保存した結果もないことはログに出す
+        requests.get, _api_retry_at = _fake_get(requests.ConnectionError("確かめ用のキー")), 0.0
+        _check_error(lambda: search("G008", {"station": "保存なし", "lat": 35.6896, "lng": 139.7006}),
+                     ERROR_CONNECT, "保存なし・G008 は、24時間以内に保存した検索結果もありません")
+        # 店の一覧がリストでない返事も、保存した結果がなければ、使う人に向けた文で止まる
+        requests.get, _api_retry_at = _fake_get(_FakeResponse({"results": {"shop": {"id": "x"}}})), 0.0
+        _check_error(lambda: search("G008", {"station": "保存なし", "lat": 35.6896, "lng": 139.7006}),
+                     ERROR_RESPONSE, "返事の形がちがいます（shop がリストではありません）")
+        # APIキーがないとき（.env を読まない、環境変数もない状態をまねる）
+        _api_key, _load_env = real_api_key, (lambda path=ENV_PATH: None)
+        saved_key = os.environ.pop("HOTPEPPER_API_KEY", None)
+        try:
+            _check_error(_api_key, ERROR_SETUP, ".env に HOTPEPPER_API_KEY を書いてください")
+        finally:
+            if saved_key is not None:
+                os.environ["HOTPEPPER_API_KEY"] = saved_key
+    finally:
+        requests.get, _api_key, _load_env, _api_retry_at = real_get, real_api_key, real_load_env, 0.0
+    print("お店を検索できなかったときの文（画面には使う人に向けた文、くわしい原因はログ、キーはどちらにも出ない）"
+          "の確かめが通りました")
+
+    # ネットが遅い・止まっているとき：保存した結果があれば、APIを待つのは CACHED_TIMEOUT_SEC 秒まで。
+    # 一度つながらなかったら、API_RETRY_SEC 秒のあいだはAPIを呼ばない。一時フォルダに保存して確かめる
+    waits = []
+
+    def _slow_get(*args, timeout=None, **kwargs):
+        waits.append(timeout)
+        raise requests.ConnectTimeout("確かめ用のキー")
+
+    real_get, real_api_key, real_cache_dir = requests.get, _api_key, CACHE_DIR
+    requests.get, _api_key, _api_retry_at = _slow_get, (lambda: "確かめ用のキー"), 0.0
+    test_meeting = {"station": "確かめ駅", "lat": 35.0, "lng": 139.0}
+    log = io.StringIO()
+    try:
+        with tempfile.TemporaryDirectory() as CACHE_DIR, contextlib.redirect_stderr(log):
+            _save_cache("確かめ駅", "G001", [_shop("保1", "G001", 0)])
+            # 保存した結果があるので、待つのは2秒まで。待ちきれなければ、保存した結果を使う
+            assert _names(search("G001", test_meeting)) == ["保1"]
+            assert waits == [CACHED_TIMEOUT_SEC], waits
+            # つながらなかったので、30秒のあいだはAPIを呼ばずに止まる（G002 は保存した結果もない）
+            try:
+                search("G002", test_meeting)
+            except HotpepperError as e:
+                assert str(e) == ERROR_CONNECT
+            else:
+                raise AssertionError("つながらなかったあとなのにエラーにならなかった")
+            assert waits == [CACHED_TIMEOUT_SEC], waits
+            # 30秒たったら、またAPIを呼ぶ。保存した結果がなければ5秒まで待つ。
+            # prefetch（use_cache=False）は、保存した結果があっても5秒まで待つ
+            for genre, use_cache in [("G002", True), ("G001", False)]:
+                _api_retry_at = 0.0
+                try:
+                    search(genre, test_meeting, use_cache=use_cache)
+                except HotpepperError:
+                    pass
+            assert waits == [CACHED_TIMEOUT_SEC, TIMEOUT_SEC, TIMEOUT_SEC], waits
+        assert "あと30秒はAPIを呼びません" in log.getvalue(), log.getvalue()
+    finally:
+        requests.get, _api_key, CACHE_DIR, _api_retry_at = real_get, real_api_key, real_cache_dir, 0.0
+    print(f"ネットが遅いときの確かめ（保存した結果があれば{CACHED_TIMEOUT_SEC}秒まで待つ、"
+          f"つながらなければ{API_RETRY_SEC}秒はAPIを呼ばない）が通りました")
+
+    # 保存した結果のファイルの形がおかしいときは、保存した結果がないものとみなす（締め切りの画面を止めない）。
+    # 保存は一時ファイルに書いてから置きかえるので、書きかけのファイルは残らない
+    real_cache_dir = CACHE_DIR
+    try:
+        with tempfile.TemporaryDirectory() as CACHE_DIR:
+            good = _shop("保1", "G001", 0)
+            _save_cache("確かめ駅", "G001", [good])
+            assert os.listdir(CACHE_DIR) == [os.path.basename(_cache_path("確かめ駅", "G001"))], os.listdir(CACHE_DIR)
+            assert _names(_load_cache("確かめ駅", "G001")[0]) == ["保1"]
+            now_text = datetime.now().isoformat(timespec="seconds")
+            for why, data in [
+                ("店がリストでない", {"fetched_at": now_text, "shops": {"保1": good}}),
+                ("店に緯度がない", {"fetched_at": now_text, "shops": [{k: v for k, v in good.items() if k != "lat"}]}),
+                ("緯度が文字", {"fetched_at": now_text, "shops": [{**good, "lat": "35.0"}]}),
+                ("名前がない", {"fetched_at": now_text, "shops": [{**good, "name": None}]}),
+                ("取った時刻にタイムゾーンが付いている", {"fetched_at": now_text + "+09:00", "shops": [good]}),
+                ("中身がリスト", [good]),
+            ]:
+                with open(_cache_path("確かめ駅", "G002"), "w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False)
+                assert _load_cache("確かめ駅", "G002") is None, why
+    finally:
+        CACHE_DIR = real_cache_dir
+    print("保存した結果の形がおかしいときの確かめ（店がリストでない・項目がない・型がちがう・時刻の形がちがう"
+          "ファイルは使わない、保存のあとに一時ファイルが残らない）が通りました")
+
+    # 写真のない店の「NO IMAGE」の画像は、空にする（結果画面は、写真の枠を出さない）
+    raw_shop = {"id": "J1", "name": "写真なし", "lat": "35.0", "lng": "139.0",
+                "genre": {"code": "G001", "name": "居酒屋"},
+                "photo": {"pc": {"l": "https://imgfp.hotp.jp/SYS/cmn/images/common/diary/custom/m30_img_noimage.gif"}}}
+    assert _to_shop(raw_shop)["photo"] == ""
+    raw_shop["photo"]["pc"]["l"] = "https://imgfp.hotp.jp/IMGH/00/00/P000000000/P000000000_238.jpg"
+    assert _to_shop(raw_shop)["photo"] == raw_shop["photo"]["pc"]["l"]
+    raw_shop["photo"]["pc"]["l"] = None
+    assert _to_shop(raw_shop)["photo"] == ""
+    print("「NO IMAGE」の画像を出さない確かめ（写真のある店はそのまま、写真が空の店も空）が通りました")
 
     # ===== 実際のAPIで確かめる =====
     # 新宿駅で焼肉（G008）を検索する
@@ -996,7 +1255,7 @@ if __name__ == "__main__":
     print("推薦のあと、data/cache に24時間を過ぎた検索結果は残っていません")
 
     # APIを使えない状態をまねて、保存した検索結果が使われるかを確かめる
-    def _api_stopped(path, params=None):
+    def _api_stopped(path, params=None, timeout=None):
         raise HotpepperError("確かめのためにAPIを止めています")
 
     _call_api = _api_stopped
