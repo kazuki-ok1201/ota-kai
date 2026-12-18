@@ -71,8 +71,9 @@ CHAIN_NAME_MIN_LEN = 4
 # 順位どおりに試すジャンルの数（締め切りから5秒以内に収めるため）。ここまでで3ジャンルそろわなければ、
 # 7位より下の、みんなが避けていないジャンルをまとめて試す（予算が低くてもおすすめが出るように。12/14）
 MAX_TRIED_GENRES = 6
-# 推薦の結果に入れる店の項目（システム設計1.7「おすすめの店」）。このほかに推薦理由の reason を付ける
-SHOP_KEYS = ("name", "url", "distance_m", "budget", "photo")
+# 推薦の結果に入れる店の項目（システム設計1.7「おすすめの店」）。このほかに推薦理由の reason を付ける。
+# rank は、選んだ範囲（500m以内か1km以内）の中での、ホットペッパーのおすすめ順の順位（1〜10。#63、12/18）
+SHOP_KEYS = ("name", "url", "distance_m", "budget", "photo", "rank")
 # 写真のない店に、ホットペッパーが入れる「NO IMAGE」の画像のURLに含まれる文字（例：…/m30_img_noimage.gif）
 NO_IMAGE_MARK = "noimage"
 # 評価の5段階の名前（システム設計1.7「評価の5段階」）。ジャンルの推薦理由に使う
@@ -113,6 +114,18 @@ NOTES = [
 # 0ジャンルのときは、結果画面がもともと「お店が少ない」と出すので使わない。
 # 予算だけでなく、みんなが避けていないジャンルに店が少ないこともあるので「予算と好み」と書く
 FEW_GENRES_NOTE = "予算と好みに合うお店が近くに少なかったため、おすすめが{n}ジャンルになりました"
+
+# 結果画面を開いたときに、締め切ってから24時間を過ぎていて、A が検索し直したときに note に足す文（#35、12/18）。
+# ホットペッパーの規約で、保存した検索結果は24時間以内に取り直すため
+RESEARCHED_NOTE = "前の検索から24時間たったので、お店を検索し直しました"
+# 検索し直せなかったときの文（#35）。24時間を過ぎた店は出せないので、A は店を出さずに、この文を note に出す
+RESEARCH_FAILED_NOTE = "前の検索から24時間たったので、お店を検索し直そうとしましたが、できませんでした。少し時間をおいて、このページを開き直してください"
+
+# 繰り下げで飛ばしたジャンルを、次に出すジャンルの推薦理由のうしろに足す文（12/15）。{names} にジャンルの名前を入れる。
+# 「焼肉がいちばん人気なのに、なぜ出ないの？」が、口頭で補足しなくても分かるように（評価基準「直感的なインターフェース」）
+SKIPPED_GENRES_TEXT = "{names}は、予算に合うお店が近くに少なかったため、飛ばしました"
+# 飛ばしたジャンルの名前を書く数。これより多ければ「など○ジャンル」にする（推薦理由が長くなりすぎないように）
+SKIPPED_NAMES_MAX = 2
 
 # お店を検索できなかったときの文。HotpepperError の文になり、A が結果画面に「お店を検索できませんでした：」に
 # 続けて出す。使う人に向けた文にするので、「API」や例外の名前は入れない（くわしい原因はログに出す。12/14）
@@ -574,6 +587,18 @@ def _shop_reason(shop, genre, step):
     return reason
 
 
+def _skipped_text(genres, names):
+    """繰り下げで飛ばしたジャンルを伝える文を作る。例：焼肉・ホルモン、韓国料理は、予算に合うお店が近くに少なかったため、飛ばしました
+
+    名前は SKIPPED_NAMES_MAX 個まで書き、それより多ければ「など○ジャンル」を付ける。
+    names（{ジャンルコード: 名前}）にないジャンルは、ジャンルコードのまま書く。
+    """
+    shown = "、".join(names.get(genre, genre) for genre in genres[:SKIPPED_NAMES_MAX])
+    if len(genres) > SKIPPED_NAMES_MAX:
+        shown += f"など{len(genres)}ジャンル"
+    return SKIPPED_GENRES_TEXT.format(names=shown)
+
+
 def recommend(ranking, votes, meeting, max_budget):
     """ジャンルの順位の上から、ジャンルごとに3店を選んで返す（最大3ジャンル）。
 
@@ -581,9 +606,10 @@ def recommend(ranking, votes, meeting, max_budget):
           集合駅（システム設計1.7の形）、全員の予算の上限の最小値（円）
     出力：システム設計1.7「おすすめの店」の形のリスト。ジャンルの順位の順に並べる
       [{"genre": "G008", "votes": {"2": 2, ...}, "reason": "4人中3人が「やや食べたい」以上",
-        "shops": [{"name", "url", "distance_m", "budget", "photo", "reason"}, ...]}, ...]
+        "shops": [{"name", "url", "distance_m", "budget", "photo", "rank", "reason"}, ...]}, ...]
       店は駅に近い順。reason は推薦理由の文（ジャンルは何人中何人がその評価以上かと
-      「避けたい」の人数、店は選んだ範囲の中でのホットペッパーのおすすめ順の順位）。
+      「避けたい」の人数、繰り下げたときは上位6ジャンルで飛ばしたジャンル、店は選んだ範囲の中での
+      ホットペッパーのおすすめ順の順位）。
     上位3ジャンルを同時に検索し、3店そろわないジャンルがあれば、次の3ジャンルを
     同時に検索して繰り下げる。上位6ジャンルでそろわなければ、7位より下のジャンルのうち、
     みんなが避けていない（評価の真ん中が「普通」以上）ものをまとめて同時に検索し、順位の順に
@@ -604,19 +630,34 @@ def recommend(ranking, votes, meeting, max_budget):
         batches.append(rest)
     result = []
     used_ids = set()
+    # 上位6ジャンルのうち、3店そろわずに飛ばしたジャンル。次に出すジャンルの推薦理由に書く
+    # （7位より下は、もともと穴埋めのジャンルなので、飛ばしても書かない）
+    skipped = []
+    # 飛ばしたジャンルを、推薦理由に名前で書くため（読めなければ、ジャンルコードのまま書く）
+    try:
+        names = _load_genre_names()
+    except (OSError, ValueError, KeyError, TypeError):
+        names = {}
     for batch in batches:
         for genre, shops in zip(batch, _search_many(batch, meeting)):
             if isinstance(shops, HotpepperError):
                 raise shops
             picked, step = _pick_shops(shops, genre, codes, used_ids)
             if picked is None:
+                if genre in top:
+                    skipped.append(genre)
                 continue  # 3店そろわないジャンルは出さずに、次の順位へ
             used_ids.update(s["id"] for s in picked)
             genre_votes = votes.get(genre, {})
+            reason = _genre_reason(genre_votes)
+            if skipped:
+                # 上の順位で飛ばしたジャンルを、ここに書く（書いたら空にして、同じジャンルを2回書かない）
+                reason = "。".join(text for text in (reason, _skipped_text(skipped, names)) if text)
+                skipped = []
             result.append({
                 "genre": genre,
                 "votes": genre_votes,
-                "reason": _genre_reason(genre_votes),
+                "reason": reason,
                 "shops": [{**{key: s[key] for key in SHOP_KEYS},
                            "reason": _shop_reason(s, genre, step)} for s in picked],
             })
@@ -636,10 +677,15 @@ def _load_stations(path=None):
                 for row in csv.DictReader(f)}
 
 
+def _load_genre_names(path=None):
+    """ジャンルの一覧（data/genres.json。C の担当）を、{ジャンルコード: 名前} で並んでいる順に返す。"""
+    with open(path or GENRES_PATH, encoding="utf-8") as f:
+        return {genre["code"]: genre["name"] for genre in json.load(f)}
+
+
 def _load_genre_codes(path=None):
     """ジャンルの一覧（data/genres.json。C の担当）のジャンルコードを、並んでいる順に返す。"""
-    with open(path or GENRES_PATH, encoding="utf-8") as f:
-        return [genre["code"] for genre in json.load(f)]
+    return list(_load_genre_names(path))
 
 
 def prefetch(stations):
@@ -943,10 +989,14 @@ if __name__ == "__main__":
     assert result[0]["votes"] == {"2": 3, "-2": 1}
     # 推薦理由は、ジャンルにも店にも付く。中華は1人が「避けたい」なので、その人数も付く（順位は1位のまま）
     assert result[0]["reason"] == "4人中3人が「食べたい」。「避けたい」と答えた人が1人います"
-    assert result[1]["reason"] == "全員が「普通」以上"
+    # 居酒屋の理由には、上の順位で飛ばした焼肉と韓国料理を書く。和食には書かない（同じジャンルを2回書かない）
+    assert result[1]["reason"] == ("全員が「普通」以上。焼肉・ホルモン、韓国料理は、"
+                                   "予算に合うお店が近くに少なかったため、飛ばしました"), result[1]["reason"]
+    assert result[2]["reason"] == "全員が「普通」以上", result[2]["reason"]
     assert [s["reason"] for s in result[0]["shops"]] == [
         "駅から500m以内で、ホットペッパーのおすすめ1位", "駅から500m以内で、ホットペッパーのおすすめ2位",
         "駅から500m以内で、ホットペッパーのおすすめ3位"], result[0]["shops"]
+    assert [s["rank"] for s in result[0]["shops"]] == [1, 2, 3]  # 推薦理由の「おすすめN位」の N（#63）
     assert sorted(called) == sorted(fake_ranking[:MAX_TRIED_GENRES]), called
     assert all(set(e) == {"genre", "votes", "reason", "shops"} for e in result)
     assert all(set(s) == set(SHOP_KEYS) | {"reason"} for e in result for s in e["shops"])
@@ -966,8 +1016,19 @@ if __name__ == "__main__":
     fake_shops["G016"] = [_shop("お1", "G016", 100), _shop("お2", "G016", 200), _shop("お3", "G016", 300)]
     result = recommend(fake_ranking + ["G016"], {**fake_votes, "G016": {"-1": 3, "2": 1}}, meeting, 3000)
     assert [e["genre"] for e in result] == ["G007", "G014"], result
-    assert result[1]["reason"] == "全員が「普通」以上"
+    # 飛ばした5ジャンルは、名前を2つまで書いて「など5ジャンル」にする
+    assert result[1]["reason"] == ("全員が「普通」以上。焼肉・ホルモン、韓国料理など5ジャンルは、"
+                                   "予算に合うお店が近くに少なかったため、飛ばしました"), result[1]["reason"]
+    test_names = {"G008": "焼肉・ホルモン", "G017": "韓国料理", "G001": "居酒屋"}
+    assert _skipped_text(["G008"], test_names) == "焼肉・ホルモンは、予算に合うお店が近くに少なかったため、飛ばしました"
+    assert _skipped_text(["G008", "G017", "G001"], test_names).startswith("焼肉・ホルモン、韓国料理など3ジャンルは、")
+    assert _skipped_text(["G999"], {}).startswith("G999は、")  # 名前がなければ、ジャンルコードのまま
     assert "G016" not in called, called
+    # 7位より下で飛ばしたジャンル（G014）は書かない（上位6ジャンルで飛ばした5ジャンルだけを数える）
+    fake_shops = {"G007": full_shops["G007"], "G016": fake_shops["G016"]}
+    result = recommend(fake_ranking + ["G016"], fake_votes | {"G016": {"0": 4}}, meeting, 3000)
+    assert [e["genre"] for e in result] == ["G007", "G016"], result
+    assert "など5ジャンルは、" in result[1]["reason"], result[1]["reason"]
     assert not _not_avoided({"-1": 2, "0": 2}) and _not_avoided({"0": 2, "-2": 1}) and not _not_avoided({})
 
     # 3ジャンルに満たなければ、見つかったジャンルだけを返す（焼肉は2店なので、出せるのは中華と居酒屋）。
@@ -990,12 +1051,14 @@ if __name__ == "__main__":
     search = real_search
     delete_old_cache = real_delete_old_cache
     print("推薦の流れ（はじめに古い保存結果を消す、繰り下げ、同じ店を2回出さない、7位より下はみんなが"
-          "避けていないジャンルだけ、3ジャンルに満たないときの説明の文、エラー、推薦理由）の確かめが通りました")
+          "避けていないジャンルだけ、3ジャンルに満たないときの説明の文、エラー、推薦理由、飛ばしたジャンルの説明）"
+          "の確かめが通りました")
 
     # デモの朝の保存（prefetch）を、search の代わりに作った関数で確かめる（APIは呼ばない）
     # 駅の一覧（D）とジャンルの一覧（C）は、本物のファイルを読む
     known = _load_stations()
     genre_codes = _load_genre_codes()
+    assert _load_genre_names()["G008"] == "焼肉・ホルモン"
     assert known["新宿"]["candidate"] and 35 < known["新宿"]["lat"] < 36, known["新宿"]
     assert any(not s["candidate"] for s in known.values())  # 候補でない駅もある
     assert genre_codes and len(set(genre_codes)) == len(genre_codes)
@@ -1113,6 +1176,12 @@ if __name__ == "__main__":
         requests.get, _api_key, _load_env, _api_retry_at = real_get, real_api_key, real_load_env, 0.0
     print("お店を検索できなかったときの文（画面には使う人に向けた文、くわしい原因はログ、キーはどちらにも出ない）"
           "の確かめが通りました")
+
+    # 24時間たった結果を検索し直したとき・できなかったときの文（#35。A が note に出す）。使う人に向けた文（英字なし）
+    for note_text in (RESEARCHED_NOTE, RESEARCH_FAILED_NOTE):
+        assert note_text.startswith("前の検索から24時間たったので、") and not re.search(r"[A-Za-z]", note_text), note_text
+    print(f"検索し直したときの文：{RESEARCHED_NOTE}")
+    print(f"検索し直せなかったときの文：{RESEARCH_FAILED_NOTE}")
 
     # ネットが遅い・止まっているとき：保存した結果があれば、APIを待つのは CACHED_TIMEOUT_SEC 秒まで。
     # 一度つながらなかったら、API_RETRY_SEC 秒のあいだはAPIを呼ばない。一時フォルダに保存して確かめる
@@ -1234,10 +1303,12 @@ if __name__ == "__main__":
         for s in entry["shops"]:
             print(f"    {s['name']}（駅から{s['distance_m']}m・{s['budget']}）：{s['reason']}")
     assert len(result) == GENRES_TO_SHOW
-    assert all(e["reason"] == _genre_reason(votes[e["genre"]]) for e in result)
+    # ジャンルの推薦理由は、票の文で始まる（繰り下げたときは、そのうしろに飛ばしたジャンルを書く）
+    assert all(e["reason"].startswith(_genre_reason(votes[e["genre"]])) for e in result)
     # 店の推薦理由は「（○○も扱う△△。）駅から500m以内か1km以内で、ホットペッパーのおすすめ1〜10位」の形
     shop_reason_form = re.compile(r"(.+も扱う.+。)?駅から(500m|1km)以内で、ホットペッパーのおすすめ([1-9]|10)位")
     assert all(shop_reason_form.fullmatch(s["reason"]) for e in result for s in e["shops"]), result
+    assert all(s["reason"].endswith(f"おすすめ{s['rank']}位") for e in result for s in e["shops"]), result
     assert all(len(e["shops"]) == SHOPS_PER_GENRE for e in result)
     urls = [s["url"] for e in result for s in e["shops"]]
     assert len(set(urls)) == len(urls), "同じ店が2回出ている"
