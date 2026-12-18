@@ -71,8 +71,9 @@ CHAIN_NAME_MIN_LEN = 4
 # 順位どおりに試すジャンルの数（締め切りから5秒以内に収めるため）。ここまでで3ジャンルそろわなければ、
 # 7位より下の、みんなが避けていないジャンルをまとめて試す（予算が低くてもおすすめが出るように。12/14）
 MAX_TRIED_GENRES = 6
-# 推薦の結果に入れる店の項目（システム設計1.7「おすすめの店」）。このほかに推薦理由の reason を付ける
-SHOP_KEYS = ("name", "url", "distance_m", "budget", "photo")
+# 推薦の結果に入れる店の項目（システム設計1.7「おすすめの店」）。このほかに推薦理由の reason を付ける。
+# rank は、選んだ範囲（500m以内か1km以内）の中での、ホットペッパーのおすすめ順の順位（1〜10。#63、12/18）
+SHOP_KEYS = ("name", "url", "distance_m", "budget", "photo", "rank")
 # 写真のない店に、ホットペッパーが入れる「NO IMAGE」の画像のURLに含まれる文字（例：…/m30_img_noimage.gif）
 NO_IMAGE_MARK = "noimage"
 # 評価の5段階の名前（システム設計1.7「評価の5段階」）。ジャンルの推薦理由に使う
@@ -605,7 +606,7 @@ def recommend(ranking, votes, meeting, max_budget):
           集合駅（システム設計1.7の形）、全員の予算の上限の最小値（円）
     出力：システム設計1.7「おすすめの店」の形のリスト。ジャンルの順位の順に並べる
       [{"genre": "G008", "votes": {"2": 2, ...}, "reason": "4人中3人が「やや食べたい」以上",
-        "shops": [{"name", "url", "distance_m", "budget", "photo", "reason"}, ...]}, ...]
+        "shops": [{"name", "url", "distance_m", "budget", "photo", "rank", "reason"}, ...]}, ...]
       店は駅に近い順。reason は推薦理由の文（ジャンルは何人中何人がその評価以上かと
       「避けたい」の人数、繰り下げたときは上位6ジャンルで飛ばしたジャンル、店は選んだ範囲の中での
       ホットペッパーのおすすめ順の順位）。
@@ -995,6 +996,7 @@ if __name__ == "__main__":
     assert [s["reason"] for s in result[0]["shops"]] == [
         "駅から500m以内で、ホットペッパーのおすすめ1位", "駅から500m以内で、ホットペッパーのおすすめ2位",
         "駅から500m以内で、ホットペッパーのおすすめ3位"], result[0]["shops"]
+    assert [s["rank"] for s in result[0]["shops"]] == [1, 2, 3]  # 推薦理由の「おすすめN位」の N（#63）
     assert sorted(called) == sorted(fake_ranking[:MAX_TRIED_GENRES]), called
     assert all(set(e) == {"genre", "votes", "reason", "shops"} for e in result)
     assert all(set(s) == set(SHOP_KEYS) | {"reason"} for e in result for s in e["shops"])
@@ -1306,6 +1308,7 @@ if __name__ == "__main__":
     # 店の推薦理由は「（○○も扱う△△。）駅から500m以内か1km以内で、ホットペッパーのおすすめ1〜10位」の形
     shop_reason_form = re.compile(r"(.+も扱う.+。)?駅から(500m|1km)以内で、ホットペッパーのおすすめ([1-9]|10)位")
     assert all(shop_reason_form.fullmatch(s["reason"]) for e in result for s in e["shops"]), result
+    assert all(s["reason"].endswith(f"おすすめ{s['rank']}位") for e in result for s in e["shops"]), result
     assert all(len(e["shops"]) == SHOPS_PER_GENRE for e in result)
     urls = [s["url"] for e in result for s in e["shops"]]
     assert len(set(urls)) == len(urls), "同じ店が2回出ている"
