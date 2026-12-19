@@ -16,8 +16,12 @@
 .ck-line { font-size: 20px; font-weight: bold; color: #235549; margin: -18px 0 8px; line-height: 1.5; }
 .ck-line:focus { outline: none; }
 .ck-text { font-size: 15px; line-height: 1.65; margin: 0; }
+/* 進み具合のバー（#67 の middish.css の値のまま戻した。2026-12-19、#72） */
+.ck-bar { width: min(240px, 70%); height: 10px; margin: 18px auto 0; border-radius: 99px; background: #F1E2CC; overflow: hidden; }
+.ck-bar span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .3s linear; }
 .ck-page :focus-visible { outline: 3px solid #77351e; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .ck-page * { animation: none !important; }
   .ck-food { display: none; }
+  .ck-bar span { transition: none; }
 }

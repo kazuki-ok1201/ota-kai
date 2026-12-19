@@ -101,3 +101,17 @@
 /* 見本の「確認画面に戻る」と同じ、白地に赤茶の枠 */
 .cs-receipt .cs-retry { background: #fffdf8; color: var(--accent); border: 1px solid var(--accent); border-radius: 8px; font-weight: bold; font-size: 16px; }
 .cs-receipt .cs-retry:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* 確認画面は scenes.css（トップの演出、約 19KB）を読まない（2026-12-19。#72 のページの重さ）。
+   scenes.css のうち確認画面で使う決まりだけを、ここに写した（中身は scenes.css と同じ） */
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+/* テロップのような見出し（濃い地に明るい文字。行ごとに帯になる） */
+.tele { display: block; margin: 0 0 .35em; }
+.tele > span {
+  display: inline; padding: .12em .45em; border-radius: 6px;
+  background: var(--text); color: var(--bg);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
