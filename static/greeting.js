@@ -50,8 +50,13 @@
   const BELL = '<svg viewBox="0 0 180 130" aria-hidden="true"><defs><linearGradient id="gt-gold"><stop stop-color="#af6423"/><stop offset=".28" stop-color="#ffe49a"/><stop offset=".44" stop-color="#fff1be"/><stop offset=".76" stop-color="#e4a746"/><stop offset="1" stop-color="#a35a20"/></linearGradient></defs>'
     + '<g stroke="#874c25" stroke-width="2.5" fill="url(#gt-gold)"><ellipse cx="90" cy="104" rx="79" ry="18" fill="#79442c"/><ellipse cx="90" cy="98" rx="78" ry="17" fill="#ac6439"/><path d="M84 33V17H96V33"/><rect x="72" y="9" width="36" height="12" rx="6"/><path d="M27 90Q31 31 90 28Q149 31 153 90Q90 110 27 90Z"/><path d="M23 87Q90 105 157 87L161 96Q90 116 19 96Z"/></g><path d="M45 67Q50 51 68 43" fill="none" stroke="#fff4cb" stroke-width="7" stroke-linecap="round"/><path d="M90 81Q70 64 90 58Q110 64 90 81" fill="#ab6229"/></svg>';
 
-  // 幹事か：会を作ると、app.py が幹事の回答フォーム（?admin=<トークン>）へ移す
-  const adminToken = new URLSearchParams(location.search).get('admin') || '';
+  // 幹事か：会を作ると、app.py が幹事の回答フォーム（?admin=<トークン>）へ移す。
+  // トークンは organizer.js（先に読む）が、このタブに控えてアドレスから消す（2026-12-19）。ここでは、アドレス → 控えの順に見る
+  const adminToken = (() => {
+    const fromUrl = new URLSearchParams(location.search).get('admin') || '';
+    if (fromUrl) return fromUrl;
+    try { return sessionStorage.getItem('middish-admin:' + location.pathname.split('/')[2]) || ''; } catch (e) { return ''; }
+  })();
   const organizer = !!adminToken;
 
   // みんなに送るリンク（幹事だけ）：app.py は回答フォームに回答用リンクを渡さないので、
