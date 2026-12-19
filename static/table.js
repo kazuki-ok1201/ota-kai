@@ -107,11 +107,33 @@
   // 受け付けられなかったとみなして、また押せるように戻す（押せないままにしない。こちらから送り直すことはしない）
   const PENDING = 'gochimaru-closing:' + page.dataset.statusUrl;
   const CLOSING_LIMIT = 90000, CLOSING_CHECK = 2000;
-  const pendingSince = () => { try { return Number(sessionStorage.getItem(PENDING)) || 0; } catch (e) { return 0; } };
-  const setPending = (on) => {
+  // 保存を拒否されたときも、同じページでは送信時刻を保持する。
+  let pending = 0;
+  try { pending = Number(sessionStorage.getItem(PENDING)) || 0; } catch {}
+  function setPending(on) {
+    pending = on ? Date.now() : 0;
     if (!page.dataset.statusUrl) return;
-    try { if (on) sessionStorage.setItem(PENDING, String(Date.now())); else sessionStorage.removeItem(PENDING); } catch (e) { /* 使えないときは、このページの中だけで防ぐ */ }
-  };
+    try {
+      if (on) sessionStorage.setItem(PENDING, String(pending));
+      else sessionStorage.removeItem(PENDING);
+    } catch { /* ページ内の値を使う */ }
+  }
+
+  // 本文の読み込みも期限に含める。中断してもサーバー側は完了し得る。
+  async function bounded(url, options, ms, json = false) {
+    const controller = new AbortController();
+    const id = setTimeout(() => controller.abort(), ms);
+    try {
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      if (!json) return res;
+      if (!res.ok) throw new Error(String(res.status));
+      return await res.json();
+    } finally {
+      clearTimeout(id);
+    }
+  }
+  const status = ms => bounded(page.dataset.statusUrl,
+    { cache: 'no-store', headers: HEADERS }, ms, true);
 
   // ---- 状況を見に行く ----
   const EVERY = 5000;
@@ -126,9 +148,7 @@
     const mine = round, token = ++seq;
     const stale = () => mine !== round || token !== seq || leaving || sending;
     try {
-      const res = await fetch(page.dataset.statusUrl, { cache: 'no-store', headers: HEADERS });
-      if (!res.ok) throw new Error(res.status);
-      const s = await res.json();
+      const s = await status(10000);
       if (stale()) return;
       net.hidden = true;
       wait = EVERY;
@@ -212,7 +232,7 @@
     closeForm.addEventListener('submit', (e) => {
       e.preventDefault();
       e.stopImmediatePropagation(); // form.js の送信の処理（ボタンを押せなくする・「献立を考えています」）は使わない
-      if (sending) return;
+      if (sending || leaving) return;
       warn();
       err.hidden = true;
       dialog.showModal();
@@ -228,8 +248,10 @@
       err.hidden = true;
     }
     // うまくいかなかった：押せるように戻して、確かめの窓で知らせる（文言は今までのもの）
+    let uncertain = false;
     function fail(server) {
       setPending(false);
+      uncertain = !server;
       if (C) C.stop();
       sending = false;
       confirmBtn.disabled = cancelBtn.disabled = false;
@@ -237,7 +259,7 @@
       $('[data-close]').disabled = members.every((m) => !m.done);
       err.textContent = server
         ? 'うまく献立が作れなかったよ。回答はそのまま残っています。もう一度ためしてね。'
-        : 'うまく届かなかったよ。もう一度ためしてね。';
+        : '締め切れたか確認できなかったよ。もう一度押すと、先に状況を確かめるよ。';
       err.hidden = false;
       warn();
       if (!dialog.open) dialog.showModal();
@@ -246,54 +268,71 @@
     }
     // 締め切りを送ったが、返事を受け取れなかった（通信が切れた・ページを離れて戻った）：送り直さずに、状況（status_url）で確かめる
     async function settle() {
-      const since = pendingSince();
-      if (!since || Date.now() - since >= CLOSING_LIMIT || Date.now() < since) { setPending(false); return false; }
+      if (!pending && !sending) return;
+      const since = pending;
+      const deadline = since + CLOSING_LIMIT;
+      if (!since || since > Date.now() || deadline <= Date.now()) {
+        fail(false);
+        return;
+      }
       lock();
       if (C && !document.querySelector('dialog.ck-overlay[open]')) C.start();
       const mine = round;
-      while (Date.now() - since < CLOSING_LIMIT) {
-        await later(CLOSING_CHECK);
-        if (mine !== round) return true; // 離れた：戻ったときに、また確かめる
-        try {
-          const res = await fetch(page.dataset.statusUrl, { cache: 'no-store', headers: HEADERS });
-          if (!res.ok) continue;
-          const st = await res.json();
-          if (mine !== round) return true;
-          if (st.closed) {
-            if (C) await later(Math.max(0, C.minimum - (Date.now() - since)));
-            if (mine !== round) return true;
-            sending = false;
-            finished();
-            return true;
-          }
-        } catch (e) { /* つながらない：時間内は確かめ続ける */ }
+      while (Date.now() < deadline) {
+        await later(Math.min(CLOSING_CHECK, deadline - Date.now()));
+        if (mine !== round) return;
+        const left = deadline - Date.now();
+        if (left <= 0) break;
+        let st;
+        try { st = await status(Math.min(left, 8000)); }
+        catch { if (mine !== round) return; continue; }
+        if (mine !== round) return;
+        if (st?.closed === true) {
+          if (C) await later(Math.max(0, C.minimum - (Date.now() - since)));
+          if (mine !== round) return;
+          sending = false;
+          finished();
+          return;
+        }
       }
       if (mine === round) fail(false);
-      return true;
     }
     dialog.addEventListener('cancel', (e) => { if (sending) e.preventDefault(); }); // 送っているあいだは Esc で閉じない
     confirmBtn.addEventListener('click', async () => {
-      if (sending || pendingSince()) return; // 二重送信を防ぐ（ほかの読み込みで送った途中も）
+      if (sending || leaving || pending) return;
       lock();
+      const mine = round;
+      // プレビューのフォームは最初から通常送信し、fetch 後の再 POST を避ける。
+      if (!page.dataset.statusUrl) { closeForm.submit(); return; }
+      if (uncertain) {
+        let st;
+        try { st = await status(8000); } catch { /* 再送せず案内する */ }
+        if (mine !== round) return;
+        if (st?.closed === true) { dialog.close(); finished(); return; }
+        if (st?.closed !== false) { fail(false); return; }
+        uncertain = false;
+      }
       setPending(true);
-      const mine = round, since = performance.now();
+      const since = performance.now();
       dialog.close();
       if (C) C.start();
       try {
         // app.py の close() は、結果まで作ってから結果画面へ移す（リダイレクト）。fetch はその行き先まで読む
-        const res = await fetch(closeForm.action, { method: 'POST', headers: { Accept: 'text/html', 'ngrok-skip-browser-warning': '1' } });
+        const res = await bounded(closeForm.action, { method: 'POST', headers: { Accept: 'text/html', 'ngrok-skip-browser-warning': '1' } }, 30000);
         if (mine !== round) return; // 離れているあいだに返ってきた：戻ったときに読み直す（上の pageshow）
         if (!res.ok) throw Object.assign(new Error(res.status), { server: true });
+        if (!res.redirected) { await settle(); return; }
         leaving = true;
-        if (!res.redirected) { setPending(false); closeForm.submit(); return; } // B_preview：送った値を見せる画面
         // 回答した人がいなかった（幹事のページへ戻された）：そのまま読み込み直す
         if (!/\/result$/.test(new URL(res.url).pathname)) { setPending(false); location.replace(res.url); return; }
-        setPending(false);
+        // 印は、結果画面へ移るときまで残す（2026-12-19）。できあがりを見せている間に戻る・進むをすると、
+        // ブラウザが締め切る前の幹事ページを控えから出すことがある。印があれば、押せないまま状況を確かめて結果へ進む
+        const go = () => { setPending(false); location.replace(res.url); };
         if (C) {
           await later(Math.max(0, C.minimum - (performance.now() - since)));
           if (mine !== round) return;
-          C.ready(() => location.replace(res.url));
-        } else location.replace(res.url);
+          C.ready(go);
+        } else go();
       } catch (e) {
         if (mine !== round) return;
         if (e.server) { fail(true); return; } // サーバーが失敗を返した：締め切られていない
@@ -301,6 +340,8 @@
       }
     });
     // ページを読んだとき（戻る・進む・読み込み直し）：締め切りの途中なら、押せないまま確かめる
+    // 90 秒より前の印（先の時刻も）は、処理はもう終わっている。知らせの窓は出さずに消し、ふつうの幹事ページにする（状況はふだんの問い合わせで確かめる。2026-12-19）
+    if (pending && (pending > Date.now() || Date.now() - pending >= CLOSING_LIMIT)) setPending(false);
     settle();
   }
 })();
