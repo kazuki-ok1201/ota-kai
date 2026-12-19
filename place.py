@@ -110,22 +110,27 @@ TIMES = {}  # 出発駅 → {候補駅: 分}（data/times.csv の中身）
 def load_times(data_dir=DATA_DIR):
     """data/times.csv（全駅 → 候補駅の最短時間の表）を読み込む。
 
-    ファイルがなければ、ダイクストラ法でその場で表を作る（times_table）。
+    ファイルがないとき、または今の駅のデータ（stations.csv）と合わないときは、
+    ダイクストラ法でその場で表を作る（times_table）。
     """
     TIMES.clear()
     path = os.path.join(data_dir, "times.csv")
     if not os.path.exists(path):
         TIMES.update(times_table())
         return
+    table = {}
     with open(path, encoding="utf-8", newline="") as f:
         reader = csv.reader(f)
         header = next(reader)
         columns = header[1:]  # 1列目は「出発駅」、2列目からが候補駅
-        if columns != CANDIDATES:
-            raise ValueError("times.csv の候補駅が stations.csv と合いません。"
-                             "python notebooks/D_make_times.py で作り直してください")
         for row in reader:
-            TIMES[row[0]] = {c: int(t) for c, t in zip(columns, row[1:])}
+            table[row[0]] = {c: int(t) for c, t in zip(columns, row[1:])}
+    # 候補駅の列と、出発駅の行が、今の駅のデータとそろっているか確かめる
+    if columns != CANDIDATES or set(table) != set(STATIONS):
+        print("注意：times.csv が stations.csv と合わないので、その場で計算します。"
+              "python notebooks/D_make_times.py で作り直してください")
+        table = times_table()
+    TIMES.update(table)
 
 
 def choose_meeting_station(stations):
