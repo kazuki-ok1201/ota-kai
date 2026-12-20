@@ -168,7 +168,7 @@
     motion(slip, [{ opacity: 0, transform: 'translate(-22%,-32px) rotateX(68deg) scale(.32)' }, { opacity: 1, transform: 'translate(-11%,-18px) rotateX(38deg) scale(.62)', offset: 0.44 }, { transform: 'none', opacity: 1 }], 960);
   }
 
-  // みんなに送るリンクの札：リンクの文字とコピーのボタン（コピーの動きは完了画面の table.js と同じ）
+  // みんなに送るリンクの札：リンクの文字と、共有（スマホ）かコピーのボタン（動きは幹事のページの table.js と同じ）
   // 左に小さい QR。押すと窓で大きくする（2026-12-20。Issue #79）。QR がないとき（app.py が渡さない）は、リンクとボタンだけ
   function shareCard() {
     const card = document.createElement('div');
@@ -179,6 +179,8 @@
     card.innerHTML = '<button type="button" id="gt-qr" aria-label="QRコードを大きく表示" disabled></button><p id="gt-share-title">みんなに送るリンク</p><div class="gt-share-row"><input id="gt-share-url" readonly aria-label="回答用リンク" value="読み込み中…"><button type="button" id="gt-share-copy" disabled>コピー</button></div><p id="gt-share-fb" role="status"></p>';
     const url = card.querySelector('#gt-share-url'), btn = card.querySelector('#gt-share-copy'), fb = card.querySelector('#gt-share-fb');
     const small = card.querySelector('#gt-qr');
+    const canShare = !!navigator.share && matchMedia('(pointer: coarse)').matches;
+    if (canShare) btn.textContent = '共有';
     const say = (s) => { fb.textContent = s; card.classList.toggle('said', !!s); };
     shareLink.then(({ link, qr }) => {
       url.value = link; btn.disabled = false;
@@ -190,6 +192,12 @@
       small.onclick = () => showQr(qr);
     });
     btn.onclick = async () => {
+      if (canShare) {
+        say('');
+        try { await navigator.share({ url: url.value }); return; } catch (e) {
+          if (e.name === 'AbortError') return; // 共有メニューを閉じただけ
+        }
+      }
       try {
         await navigator.clipboard.writeText(url.value);
         say('リンクをコピーしました。');

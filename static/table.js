@@ -203,10 +203,19 @@
     poll(); // 締め切られていれば、そのまま移る
   });
 
-  // ---- 幹事：回答用リンクのコピー ----
+  // ---- 幹事：回答用リンクの共有・コピー ----
+  // スマホ（指で使う端末）で共有メニューが使えるときは「共有」、使えないときは今までどおりコピー（2026-12-20。Issue #79）
   const copy = $('[data-copy]');
+  const canShare = !!navigator.share && matchMedia('(pointer: coarse)').matches;
+  if (copy && canShare) copy.textContent = '回答用リンクを共有';
   copy && copy.addEventListener('click', async () => {
     const url = $('#tb-url'), fb = $('[data-feedback]');
+    if (canShare) {
+      fb.textContent = '';
+      try { await navigator.share({ url: url.value }); return; } catch (e) {
+        if (e.name === 'AbortError') return; // 共有メニューを閉じただけ
+      }
+    }
     try {
       await navigator.clipboard.writeText(url.value);
       fb.textContent = 'リンクをコピーしました。';
