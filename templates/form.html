@@ -20,6 +20,12 @@
   {#- 幹事のトークンを、アドレスバーから消す（入力エラーの画面でも読む。greeting.js より先に） #}
   <script src="{{ url_for('static', filename='organizer.js') }}" defer></script>
   {%- if not error %}
+  {#- ベルの画面（greeting.js）ができるまで、下のあいさつを見せない（開いた瞬間に一瞬見えていたため。2026-12-20）。
+      greeting.js が動かなかったときは、読み終わったところで見せる #}
+  <script>
+    document.documentElement.classList.add("gt-wait");
+    document.addEventListener("DOMContentLoaded", function () { document.documentElement.classList.remove("gt-wait"); });
+  </script>
   <script src="{{ url_for('static', filename='greeting.js') }}" defer></script>
   {%- endif %}
   {#- 続きから答える（Issue #37）：注文票の下の別の form。resume.js が、エラーのときにその欄へ移す #}
