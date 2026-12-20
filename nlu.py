@@ -454,6 +454,13 @@ if __name__ == "__main__":
         ("居酒屋、ダイニングバー・バル、バー・カクテル、カフェ・スイーツ", "like",
          ["G001", "G002", "G012", "G014"], [], [], False),
         ("カフェ・スイーツ、焼肉・ホルモン", "dislike", [], ["G014", "G008"], [], False),
+        # お酒・麺・丼などのまとめた言葉（12/15 に足した辞書の言葉。1文字でも、辞書にあれば読む）
+        ("酒飲みたい", "like", [], [], ["酒"], False),
+        ("日本酒がいい", "like", [], [], ["日本酒"], False),
+        ("焼酎", "like", ["G001"], [], [], False),
+        ("麺類いやだ", "like", [], [], ["麺類"], False),
+        ("麺はいやだ", "dislike", [], [], ["麺"], False),
+        ("丼もの", "like", ["G004"], [], [], False),
     ]
     ok = 0
     for text, step, like, dislike, ask_words, anything in examples:
@@ -466,6 +473,12 @@ if __name__ == "__main__":
         for a in r["ask"]:
             print(f"    聞き返す：「{a['word']}」（{a['side']}）→ {names(a['candidates'])}")
     print(f"\n{ok}/{len(examples)} 件が期待どおり")
+
+    # 聞き返しの候補と向き：「麺類いやだ」は避けたい側で、ラーメン・和食・イタリアン・フレンチから選んでもらう
+    ask = parse("麺類いやだ", "like")["ask"][0]
+    assert ask["side"] == "dislike" and ask["candidates"] == ["G013", "G004", "G006"], ask
+    ask = parse("お酒が飲みたい", "like")["ask"][0]
+    assert ask["side"] == "like" and ask["candidates"] == ["G001", "G012"], ask
 
     # 推定のお試し：何人分かの答えから、推定した評価と根拠を見る
     print("\n===== 推定（estimate） =====")
