@@ -486,10 +486,12 @@ def done(group_id, member_id):
     admin_url = ""
     # みんなの回答状況（幹事画面と同じ形）。B の「みんなの食卓」に使う
     members = [{"name": m["name"], "done": m["done"]} for m in db.list_members(group_id)]
+    answer_url = full_url(url_for("answer_form", group_id=group_id))
     return render_template("done.html", is_organizer=member["is_organizer"],
                            admin_url=admin_url, members=members,
                            group_name=group["name"], name=member["name"],
-                           answer_url=full_url(url_for("answer_form", group_id=group_id)),
+                           answer_url=answer_url,
+                           answer_qr_svg=qr_svg(answer_url),  # 参加者も、その場の人を誘えるように（#79）
                            my_edit_url=url_for("confirm", group_id=group_id, member_id=member_id),
                            status_url=url_for("status", group_id=group_id),
                            result_url=url_for("result", group_id=group_id))
