@@ -156,8 +156,8 @@
       if (Array.isArray(s.members)) { update(s.members); remember(); }
       else {
         const now = counts(members);
-        // 人数が変わった：読み込み直す（締め切りの確かめ・送信の途中は待つ）
-        if ((s.answered !== now.answered || s.total !== now.total) && !sending && !(dialog && dialog.open)) {
+        // 人数が変わった：読み込み直す（締め切りの確かめ・送信の途中・QR を見せている間は待つ）
+        if ((s.answered !== now.answered || s.total !== now.total) && !sending && !(dialog && dialog.open) && !(qr && qr.open)) {
           leaving = true;
           location.reload();
           return;
@@ -174,6 +174,7 @@
   // 締め切られた（結果はもうできている）：できあがりを見せてから、結果画面へ
   function finished() {
     leaving = true;
+    if (qr && qr.open) qr.close(); // QR を見せている間に締め切られた：窓を閉じてから結果へ
     setPending(false);
     const go = () => location.replace(page.dataset.resultUrl);
     if (window.GochiCooking) window.GochiCooking.ready(go); else go();
@@ -189,6 +190,7 @@
     if (!e.persisted) return;
     if (leaving || sending) { location.replace(location.href); return; }
     if (dialog && dialog.open) dialog.close();
+    if (qr && qr.open) qr.close();
     poll();
   });
 
@@ -201,10 +203,19 @@
     poll(); // 締め切られていれば、そのまま移る
   });
 
-  // ---- 幹事：回答用リンクのコピー ----
+  // ---- 幹事：回答用リンクの共有・コピー ----
+  // スマホ（指で使う端末）で共有メニューが使えるときは「共有」、使えないときは今までどおりコピー（2026-12-20。Issue #79）
   const copy = $('[data-copy]');
+  const canShare = !!navigator.share && matchMedia('(pointer: coarse)').matches;
+  if (copy && canShare) copy.textContent = '回答用リンクを共有';
   copy && copy.addEventListener('click', async () => {
     const url = $('#tb-url'), fb = $('[data-feedback]');
+    if (canShare) {
+      fb.textContent = '';
+      try { await navigator.share({ url: url.value }); return; } catch (e) {
+        if (e.name === 'AbortError') return; // 共有メニューを閉じただけ
+      }
+    }
     try {
       await navigator.clipboard.writeText(url.value);
       fb.textContent = 'リンクをコピーしました。';
@@ -214,6 +225,16 @@
       fb.textContent = 'リンクを選びました。コピーして送ってください。';
     }
   });
+
+  // ---- 幹事：回答用リンクの QR（Issue #79） ----
+  // 見せている間は、人数が変わっても読み込み直さない（読み取った人が入ったとたんに、窓が閉じてしまうため）。閉じたら、すぐ確かめる
+  const qr = $('[data-qr]'), qrOpen = $('[data-qr-open]');
+  if (qr && qrOpen && typeof qr.showModal === 'function') {
+    qrOpen.hidden = false;
+    qrOpen.addEventListener('click', () => { if (!leaving && !sending) qr.showModal(); });
+    qr.querySelector('[data-qr-close]').addEventListener('click', () => qr.close());
+    qr.addEventListener('close', () => poll());
+  }
 
   // ---- 幹事：締め切りの確かめ → 調理中 → 結果 ----
   const dialog = $('[data-closing]');

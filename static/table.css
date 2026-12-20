@@ -135,5 +135,11 @@
 .tb-copy .tb-url { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .tb-copy .tb-url.is-shown { position: static; width: 100%; height: auto; opacity: 1; pointer-events: auto; margin-bottom: 6px; }
 .tb-copy .tb-feedback:empty { display: none; }
+/* 回答用リンクの QR（2026-12-20。Issue #79）。コピー（共有）の横にボタン、窓に大きく。入りきらない幅では縦に並ぶ */
+.tb-copy-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.tb-copy-row .tb-btn { flex: 1 0 auto; width: auto; }
+.tb-copy-row .tb-btn[hidden] { display: none; }
+.tb-qr-code { width: min(280px, 100%, 50vh); margin: 12px auto 6px; background: #fff; border-radius: 8px; overflow: hidden; }
+.tb-qr-code svg { display: block; width: 100%; height: auto; }
 .tb-link { display: block; width: fit-content; margin: 12px auto 0; padding: 12px 8px; font-size: 14px; font-weight: bold; color: var(--accent); text-align: center; }
 .tb-link--admin { margin: -4px auto 8px; }

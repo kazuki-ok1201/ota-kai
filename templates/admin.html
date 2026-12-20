@@ -5,8 +5,8 @@
 {% import "_cooking.html" as cooking %}
 {#- 幹事のページ（回答用リンクの共有・みんなの食卓・締め切り）
     見本：デザインラボ 06-screens/06-waiting/approved/2026-12-13_chatgpt_admin-link/（ChatGPT で制作。2026-12-13）
-    QR コードは出さない（決定。static/qr_dummy.svg は残してある）
-    app.py から今渡っている値：group_name・answer_url・members [{name, done}]・can_close・status_url・result_url・my_edit_url（main）
+    QR コード：「QRコードを出す」で窓に大きく出す（2026-12-20。Issue #79。前の「出さない」の決定は #79 で改めた）
+    app.py から今渡っている値：group_name・answer_url・answer_qr_svg（回答用リンクの QR の SVG。ない・空のときは、QR のボタンを出さない）・members [{name, done}]・can_close・status_url・result_url・my_edit_url（main）
     回答の中身（料理や好み）は出さない。名前と、回答し終えたかだけ -#}
 {% block title %}幹事のページ｜Middish{% endblock %}
 {% block main_class %} tb-page is-admin{% endblock %}
@@ -53,7 +53,14 @@
 
   <div class="tb-copy">
     <input class="tb-url" id="tb-url" readonly value="{{ answer_url }}" aria-label="回答用リンク" tabindex="-1">
+    {%- if answer_qr_svg %}
+    <div class="tb-copy-row">
+      <button type="button" class="tb-btn" data-copy>回答用リンクをコピー</button>
+      <button type="button" class="tb-btn" data-qr-open hidden>QRコードを出す</button>
+    </div>
+    {%- else %}
     <button type="button" class="tb-btn" data-copy>回答用リンクをコピー</button>
+    {%- endif %}
     <p class="tb-feedback" data-feedback role="status"></p>
   </div>
   {#- 自分の回答を直す（幹事が回答し終えたときだけ。確認画面へ。main と同じ） #}
@@ -76,6 +83,16 @@
     <button type="button" class="tb-btn" data-cancel autofocus>食卓に戻る</button>
     <button type="button" class="tb-btn primary" data-confirm>締め切る</button>
   </dialog>
+
+  {#- 回答用リンクの QR（2026-12-20。Issue #79）。最初の共有の札（static/greeting.js）も、ここの [data-qr-code] から QR を読む #}
+  {%- if answer_qr_svg %}
+  <dialog class="tb-dialog" data-qr aria-labelledby="tb-qr-title">
+    <h2 id="tb-qr-title">スマホで読み取ってね</h2>
+    <p>{{ group_name }}の回答フォームが開くよ。</p>
+    <div class="tb-qr-code" data-qr-code>{{ answer_qr_svg | safe }}</div>
+    <button type="button" class="tb-btn" data-qr-close autofocus>閉じる</button>
+  </dialog>
+  {%- endif %}
 
   {{ cooking.overlay() }}
 </div>
