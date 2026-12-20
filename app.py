@@ -20,6 +20,12 @@ import re
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 from pyngrok import ngrok
 
+# QRコードを作るライブラリ（#79）。入っていなくてもアプリは動くように、なければ QR を出さない
+try:
+    import segno
+except ImportError:
+    segno = None
+
 import aggregate
 import db
 import dialogue
@@ -160,6 +166,16 @@ def full_url(path):
     """回答用リンクを、ngrok の https の完全なURLにする。"""
     base = PUBLIC_URL or request.url_root.rstrip("/")
     return base + path
+
+
+def qr_svg(url):
+    """リンクのQRコードを、画面にそのまま埋め込める <svg>…</svg> の文字列にする（#79）。
+    大きさは画面（CSS）で決められるように、幅と高さは書かない（viewBox だけ）。
+    まわりの白い余白（4マス）は QR の決まりなので付けておく。segno がないときは空の文字列。"""
+    if segno is None:
+        return ""
+    return segno.make(url, error="m").svg_inline(
+        border=4, dark="#000", light="#fff", omitsize=True, title="回答用リンクのQRコード")
 
 
 # ---------- ngrok 無料版への対策 ----------
@@ -506,10 +522,12 @@ def admin(admin_token):
     # 幹事が回答し終えていれば、自分の回答を直せるように（確認画面へ）
     me = next((m for m in members if m["is_organizer"] and m["done"]), None)
     my_edit_url = url_for("confirm", group_id=group["id"], member_id=me["id"]) if me else ""
+    answer_url = full_url(url_for("answer_form", group_id=group["id"]))
     return render_template(
         "admin.html", my_edit_url=my_edit_url,
         group_name=group["name"],
-        answer_url=full_url(url_for("answer_form", group_id=group["id"])),
+        answer_url=answer_url,
+        answer_qr_svg=qr_svg(answer_url),
         members=[{"name": m["name"], "done": m["done"]} for m in members],
         can_close=any(m["done"] for m in members),
         status_url=url_for("status", group_id=group["id"]),

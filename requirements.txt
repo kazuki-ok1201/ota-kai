@@ -10,3 +10,5 @@ pyngrok
 # MeCabをPythonから使うライブラリと、その辞書（15_morphological_analysis のノートブックと同じ MeCab）
 mecab-python3
 ipadic
+# 回答用リンクのQRコードを作るライブラリ（#79。授業の資料にはないが、ほかのライブラリに頼らない純粋なPythonで、SVGを直接出せる）
+segno
