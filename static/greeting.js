@@ -4,7 +4,7 @@
 // - ベルの前の食卓の場面（お皿・カトラリー・「〇〇がお届けする」）を消し、ベルの画面から始める
 // - 「呼び鈴へ進む」「音なしで呼ぶ」「注文票へ進む」のボタンと、ポムの3回目のせりふを消す
 // - 幹事（会を作った直後。URL に ?admin= があるとき）は、ベルを飛ばしてポムが来るところから（音なし）。
-//   伝票の上に「みんなに送るリンク」の札を出す（リンクは幹事のページから読む。下の shareLink）
+//   伝票の上に「みんなに送るリンク」の札を出す（リンクと QR は幹事のページから読む。下の shareLink）
 // 見本：06-screens/02-greeting/approved/2026-12-13_chatgpt_greeting-polish/welcome-polish.html と greeting-spec.md
 // 見本の動き（時間・順番・身ぶり）をそのまま写した。見本と違うところ：
 // - 集まり名は、見本の固定の名前ではなく、ページの見出し（app.py が渡す group_name）から文字として入れる
@@ -65,8 +65,11 @@
   const shareLink = organizer
     ? fetch('/admin/' + encodeURIComponent(adminToken), { credentials: 'same-origin' })
         .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
-        .then((html) => new DOMParser().parseFromString(html, 'text/html').querySelector('#tb-url').value)
-        .catch(() => location.origin + location.pathname)
+        .then((html) => {
+          const doc = new DOMParser().parseFromString(html, 'text/html');
+          return { link: doc.querySelector('#tb-url').value, qr: doc.querySelector('[data-qr-code] svg') };
+        })
+        .catch(() => ({ link: location.origin + location.pathname, qr: null }))
     : null;
 
   // 1. 木のカウンターと呼び鈴。押すと金属の音、約0.3秒後にポムが気づく。幹事はベルを飛ばす
@@ -166,24 +169,52 @@
   }
 
   // みんなに送るリンクの札：リンクの文字とコピーのボタン（コピーの動きは完了画面の table.js と同じ）
+  // 左に小さい QR。押すと窓で大きくする（2026-12-20。Issue #79）。QR がないとき（app.py が渡さない）は、リンクとボタンだけ
   function shareCard() {
     const card = document.createElement('div');
     card.id = 'gt-share';
     card.setAttribute('role', 'group');
     card.setAttribute('aria-labelledby', 'gt-share-title');
-    card.innerHTML = '<p id="gt-share-title">みんなに送るリンク</p><div class="gt-share-row"><input id="gt-share-url" readonly aria-label="回答用リンク" value="読み込み中…"><button type="button" id="gt-share-copy" disabled>コピー</button></div><p id="gt-share-fb" role="status"></p>';
+    card.className = 'has-qr'; // 読み込み中も QR の場所を空けておく（札の高さが動かないように）
+    card.innerHTML = '<button type="button" id="gt-qr" aria-label="QRコードを大きく表示" disabled></button><p id="gt-share-title">みんなに送るリンク</p><div class="gt-share-row"><input id="gt-share-url" readonly aria-label="回答用リンク" value="読み込み中…"><button type="button" id="gt-share-copy" disabled>コピー</button></div><p id="gt-share-fb" role="status"></p>';
     const url = card.querySelector('#gt-share-url'), btn = card.querySelector('#gt-share-copy'), fb = card.querySelector('#gt-share-fb');
-    shareLink.then((link) => { url.value = link; btn.disabled = false; });
+    const small = card.querySelector('#gt-qr');
+    const say = (s) => { fb.textContent = s; card.classList.toggle('said', !!s); };
+    shareLink.then(({ link, qr }) => {
+      url.value = link; btn.disabled = false;
+      if (!qr || typeof HTMLDialogElement !== 'function') { small.remove(); card.classList.remove('has-qr'); return; }
+      const svg = document.importNode(qr, true);
+      svg.setAttribute('aria-hidden', 'true');
+      small.append(svg);
+      small.disabled = false;
+      small.onclick = () => showQr(qr);
+    });
     btn.onclick = async () => {
       try {
         await navigator.clipboard.writeText(url.value);
-        fb.textContent = 'リンクをコピーしました。';
+        say('リンクをコピーしました。');
       } catch (e) {
         url.focus(); url.select();
-        fb.textContent = 'リンクを選びました。コピーして送ってください。';
+        say('リンクを選びました。コピーして送ってください。');
       }
     };
     return card;
+  }
+
+  // QR を大きく見せる窓（幹事のページの窓と同じ形と言葉）。閉じると、押した小さい QR に戻る
+  function showQr(qr) {
+    let box = $('#gt-qr-box');
+    if (!box) {
+      box = document.createElement('dialog');
+      box.id = 'gt-qr-box';
+      box.setAttribute('aria-labelledby', 'gt-qr-title');
+      box.innerHTML = '<h2 id="gt-qr-title">スマホで読み取ってね</h2><div id="gt-qr-code"></div><button type="button" id="gt-qr-close" autofocus>閉じる</button>';
+      box.querySelector('h2').after(text('p', groupName + 'の回答フォームが開くよ。'));
+      box.querySelector('#gt-qr-code').append(document.importNode(qr, true));
+      box.querySelector('#gt-qr-close').onclick = () => box.close();
+      intro.append(box);
+    }
+    box.showModal();
   }
 
   let opened = false;
