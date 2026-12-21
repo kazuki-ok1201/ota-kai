@@ -284,9 +284,9 @@
       if (num) num.textContent = 'No. ' + String((parseInt(numText.replace(/\D/g, ''), 10) || 0) + 1).padStart(2, '0');
     }
 
-    // 受け取ったあと：伝票の中身だけ、さっと出す（伝票そのものは、前のページから続いている）。メモ帳の数が弾む
+    // 受け取ったあと：伝票の中身だけ、さっと出す（伝票そのものと「注文票」のリボンは、前のページから続いているので動かさない）。メモ帳の数が弾む
     if (!reduced()) {
-      form.querySelectorAll(':scope > :not(.nb-print):not(.nb-note):not(.nb-grain)').forEach((el) => {
+      form.querySelectorAll(':scope > :not(.md-ribbon):not(.nb-print):not(.nb-note):not(.nb-grain)').forEach((el) => {
         el.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' });
       });
       if (chat.hasAttribute('data-accepted') && !chat.hasAttribute('data-arrived')) {

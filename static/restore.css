@@ -43,7 +43,8 @@ body { color: var(--text); }
 #nb-order, #order-form { position: relative; overflow: visible !important; margin-top: 22px !important; }
 /* めくれた角の切り抜きは残したまま、上だけリボンが出るように広げる */
 .nb-order.ticket { clip-path: polygon(0 -40px, 100% -40px, 100% calc(100% - var(--curl)), calc(100% - var(--curl)) 100%, 0 100%); padding-top: 26px; }
-.md-ribbon { position: absolute; left: 50%; top: -18px; transform: translateX(-50%); margin: 0; padding: 6px 26px; line-height: 1.5; background: var(--accent); color: #fff; font-size: 17px; font-weight: bold; letter-spacing: .12em; text-align: center; border-radius: 4px; white-space: nowrap; z-index: 3; }
+/* 中央寄せは transform ではなく translate で（質問が替わるとき、中身がそっと出る動き（notebook.js）が transform を使い、中央寄せが消えて右へずれていた。2026-12-20） */
+.md-ribbon { position: absolute; left: 50%; top: -18px; translate: -50% 0; margin: 0; padding: 6px 26px; line-height: 1.5; background: var(--accent); color: #fff; font-size: 17px; font-weight: bold; letter-spacing: .12em; text-align: center; border-radius: 4px; white-space: nowrap; z-index: 3; }
 .nb-order > .nb-print, .nb-slip > .nb-print, .nb-form .nb-to, #order-form > .nb-to { display: none !important; }
 #nb-order > .md-ribbon + * { margin-top: 0 !important; }
 #nb-order > .nb-note { display: none !important; }
