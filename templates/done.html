@@ -5,7 +5,7 @@
 {% import "_cooking.html" as cooking %}
 {#- 参加者の回答完了・回答待ち（花瓶のある円卓）
     見本：デザインラボ 06-screens/06-waiting/approved/2026-12-13_chatgpt_waiting-table/（ChatGPT で制作。2026-12-13）
-    app.py から今渡っている値：is_organizer・admin_url・members [{name, done}]・status_url・result_url・answer_url・my_edit_url（main）
+    app.py から今渡っている値：is_organizer・admin_url・members [{name, done}]・status_url・result_url・answer_url・answer_qr_svg（回答用リンクの QR の SVG。ない・空のときは、QR のボタンを出さない）・my_edit_url（main）
     A への提案の値（渡っていなくても動く）：name（自分の名前。「ご注文の控え ／ 〇〇さん」に出す）
     static/table.js が status_url を見て、食卓を新しくし、締め切られたら結果画面へ移る -#}
 {% block title %}回答完了｜Middish{% endblock %}
@@ -55,13 +55,30 @@
   {%- if answer_url is defined %}
   <div class="tb-copy">
     <input class="tb-url" id="tb-url" readonly value="{{ answer_url }}" aria-label="回答用リンク" tabindex="-1">
+    {%- if answer_qr_svg %}
+    <div class="tb-copy-row">
+      <button type="button" class="tb-btn" data-copy>回答用リンクをコピー</button>
+      <button type="button" class="tb-btn" data-qr-open hidden>QRコードを出す</button>
+    </div>
+    {%- else %}
     <button type="button" class="tb-btn" data-copy>回答用リンクをコピー</button>
+    {%- endif %}
     <p class="tb-feedback" data-feedback role="status"></p>
   </div>
   {%- endif %}
   {#- 自分の回答を直す（確認画面へ。main と同じ。2026-12-15） #}
   {%- if my_edit_url is defined and my_edit_url %}<a class="tb-link" href="{{ my_edit_url }}">自分の回答を直す</a>{% endif %}
   <noscript><p class="tb-info"><a href="">最新の状況を見る</a></p></noscript>
+
+  {#- 回答用リンクの QR（2026-12-20。Issue #79・PR #82）。参加者も、その場の人を誘えるように。幹事のページ（admin.html）と同じ窓 #}
+  {%- if answer_qr_svg %}
+  <dialog class="tb-dialog" data-qr aria-labelledby="tb-qr-title">
+    <h2 id="tb-qr-title">スマホで読み取ってね</h2>
+    <p>{{ group_name }}の回答フォームが開くよ。</p>
+    <div class="tb-qr-code" data-qr-code>{{ answer_qr_svg | safe }}</div>
+    <button type="button" class="tb-btn" data-qr-close autofocus>閉じる</button>
+  </dialog>
+  {%- endif %}
 
   {{ cooking.overlay() }}
 </div>
