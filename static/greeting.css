@@ -6,6 +6,8 @@
 
 /* あいさつのあいだは、注文票の画面（main）とフッターを隠す。JavaScript が動かないときは、あいさつを作らないので今のまま */
 html.gt-on main, html.gt-on .site-footer { display: none; }
+/* ベルの画面ができるまでの一瞬（form.html が付けて、読み終わると外す）。場所は取ったまま、見えなくするだけ（2026-12-20） */
+html.gt-wait main, html.gt-wait .site-footer { visibility: hidden; }
 
 #gt-intro {
   position: relative; max-width: 520px; margin: auto; overflow: hidden; isolation: isolate;
